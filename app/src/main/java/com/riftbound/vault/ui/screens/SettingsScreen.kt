@@ -25,9 +25,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -64,10 +67,13 @@ import com.riftbound.vault.data.local.UserPreferences
 import com.riftbound.vault.data.remote.suspendRunCatching
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.ImageCacheSizeLimit
+import com.riftbound.vault.domain.model.ImageStorageStats
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.ValuationBasis
+import com.riftbound.vault.domain.model.formatByteSize
 import com.riftbound.vault.ui.components.RegionThemeGridSection
 import com.riftbound.vault.ui.components.SyncStatusBanner
 import com.riftbound.vault.ui.components.formatTimestamp
@@ -100,6 +106,11 @@ fun SettingsScreen(
     regionRepresentativeArtworks: Map<RegionTheme, RiftCard> = emptyMap(),
     onSelectRegionTheme: (RegionTheme) -> Unit = {},
     onToggleHideCollectionPrices: (Boolean) -> Unit = {},
+    imageStorageStats: ImageStorageStats = ImageStorageStats(),
+    onRefreshImageStorageStats: () -> Unit = {},
+    onSelectImageCacheLimit: (ImageCacheSizeLimit) -> Unit = {},
+    onToggleImageDataSaver: (Boolean) -> Unit = {},
+    onClearImageCache: (Boolean) -> Unit = {},
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
 ) {
@@ -116,6 +127,11 @@ fun SettingsScreen(
     var showApiKey by rememberSaveable { mutableStateOf(false) }
     var showAdvancedImport by rememberSaveable { mutableStateOf(false) }
     var showFxDialog by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        onRefreshImageStorageStats()
+    }
 
     LaunchedEffect(
         preferences.priceSourceMode,
@@ -374,7 +390,97 @@ fun SettingsScreen(
                     enabled = !syncState.isPrefetchingImages,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Télécharger les images de mon classeur (hors-ligne)")
+                    Text("Télécharger mon classeur & favoris (hors-ligne)")
+                }
+            }
+
+            // Image Storage & Cache Optimization
+            SettingsCard(title = "STOCKAGE & CACHE IMAGES") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cache images",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${formatByteSize(imageStorageStats.coilCacheBytes, locale)} / ${preferences.imageCacheLimit.label}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { imageStorageStats.coilUsageFraction },
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Coffre hors-ligne (classeur & favoris) : ${formatByteSize(imageStorageStats.offlineVaultBytes, locale)} (${imageStorageStats.offlineFileCount} image(s) WebP)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Mode économie de stockage",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Charge des miniatures WebP (~27 Ko) dans les grilles tout en conservant la HD WebP en Fiche carte & 3D.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.imageDataSaverEnabled,
+                        onCheckedChange = onToggleImageDataSaver,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                }
+
+                Text(
+                    text = "Plafond du cache disque",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ImageCacheSizeLimit.entries.forEach { limit ->
+                        FilterChip(
+                            selected = preferences.imageCacheLimit == limit,
+                            onClick = { onSelectImageCacheLimit(limit) },
+                            label = { Text(limit.label) }
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showClearCacheDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Vider le cache images")
                 }
             }
 
@@ -577,6 +683,58 @@ fun SettingsScreen(
                         }
                     }
                     TextButton(onClick = { showFxDialog = false }) { Text("Fermer") }
+                }
+            }
+        )
+    }
+
+    if (showClearCacheDialog) {
+        var alsoClearOffline by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            title = { Text("Vider le cache images ?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Supprime les miniatures et images HD temporaires (${formatByteSize(imageStorageStats.coilCacheBytes, locale)}). Elles seront re-téléchargées à la demande.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (imageStorageStats.offlineFileCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { alsoClearOffline = !alsoClearOffline }
+                        ) {
+                            Checkbox(
+                                checked = alsoClearOffline,
+                                onCheckedChange = { alsoClearOffline = it }
+                            )
+                            Text(
+                                text = "Vider aussi le coffre hors-ligne (${formatByteSize(imageStorageStats.offlineVaultBytes, locale)})",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearImageCache(alsoClearOffline)
+                        showClearCacheDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text("Vider")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) {
+                    Text("Annuler")
                 }
             }
         )

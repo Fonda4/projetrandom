@@ -48,7 +48,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette

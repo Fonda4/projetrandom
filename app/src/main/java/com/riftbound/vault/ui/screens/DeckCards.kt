@@ -60,10 +60,12 @@ import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.DeckAnalyticsCalculator
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.ui.components.CardArtworkImage
 import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.formatCardCount
+import com.riftbound.vault.ui.components.rememberCardImageRequest
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DomainPillBadge
 import com.riftbound.vault.ui.theme.PositiveGreen
@@ -240,8 +242,12 @@ internal fun SpecializedDeckCard(
                 ) {
                     val coverUrl = stats.coverCard?.imageUrl
                     if (!coverUrl.isNullOrBlank()) {
+                        val coverRequest = rememberCardImageRequest(
+                            rawUrl = coverUrl,
+                            tier = ImageQualityTier.THUMBNAIL
+                        )
                         AsyncImage(
-                            model = coverUrl,
+                            model = coverRequest,
                             contentDescription = "Couverture du deck : ${stats.coverCard.name}",
                             contentScale = ContentScale.Crop,
                             alpha = 0.55f,

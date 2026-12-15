@@ -318,4 +318,55 @@ class ViewModelsAndUiSmokeTest {
         composeRule.onNodeWithText("GALERIE DU COLLECTIONNEUR").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithText("12,50 €", substring = true).fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun `SettingsScreen displays image storage metrics, cache limits, and clear confirmation dialog`() {
+        var selectedLimit = com.riftbound.vault.domain.model.ImageCacheSizeLimit.MB_100
+        var clearedConfirmed = false
+        var clearedOfflineToo = false
+
+        composeRule.setContent {
+            RiftboundVaultTheme {
+                com.riftbound.vault.ui.screens.SettingsScreen(
+                    preferences = com.riftbound.vault.data.local.UserPreferences(imageCacheLimit = selectedLimit),
+                    syncState = SyncStatusState(),
+                    onSelectCurrency = {},
+                    onSelectDefaultLanguage = {},
+                    onSavePriceSource = { _, _, _ -> },
+                    onSyncCatalog = {},
+                    onSyncPrices = {},
+                    onPrefetchImages = {},
+                    onExportJson = { "" },
+                    onImportJson = {},
+                    onImportPriceSnapshotJson = {},
+                    onNotifyMessage = { _, _ -> },
+                    onDismissBanner = {},
+                    imageStorageStats = com.riftbound.vault.domain.model.ImageStorageStats(
+                        coilCacheBytes = 12L * 1024L * 1024L,
+                        offlineVaultBytes = 3L * 1024L * 1024L,
+                        offlineFileCount = 42,
+                        maxCoilCacheBytes = selectedLimit.bytes
+                    ),
+                    onSelectImageCacheLimit = { selectedLimit = it },
+                    onClearImageCache = { alsoOffline ->
+                        clearedConfirmed = true
+                        clearedOfflineToo = alsoOffline
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("STOCKAGE & CACHE IMAGES").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("50 Mo").performScrollTo().performClick()
+        assertEquals(com.riftbound.vault.domain.model.ImageCacheSizeLimit.MB_50, selectedLimit)
+
+        composeRule.onNodeWithText("Vider le cache images").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Vider le cache images ?").assertIsDisplayed()
+        composeRule.onNodeWithText("Vider").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertTrue(clearedConfirmed)
+        assertEquals(false, clearedOfflineToo)
+    }
 }

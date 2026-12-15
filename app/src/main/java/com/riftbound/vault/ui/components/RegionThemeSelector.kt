@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.riftbound.vault.R
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.ui.theme.RegionMotifKind
@@ -78,8 +79,12 @@ fun RegionCrestBadge(
         contentAlignment = Alignment.Center
     ) {
         if (!failed && crestUrl.isNotBlank()) {
+            val crestRequest = rememberCardImageRequest(
+                rawUrl = crestUrl,
+                tier = ImageQualityTier.THUMBNAIL
+            )
             AsyncImage(
-                model = crestUrl,
+                model = crestRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Fit,
                 colorFilter = ColorFilter.tint(tint),
@@ -251,8 +256,12 @@ private fun RegionThemeTile(
                     )
             ) {
                 if (artworkCard != null && artworkCard.imageUrl.isNotBlank()) {
+                    val artworkRequest = rememberCardImageRequest(
+                        rawUrl = artworkCard.imageUrl,
+                        tier = ImageQualityTier.THUMBNAIL
+                    )
                     AsyncImage(
-                        model = artworkCard.imageUrl,
+                        model = artworkRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

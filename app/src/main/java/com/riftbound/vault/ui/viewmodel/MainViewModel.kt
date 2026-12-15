@@ -3,6 +3,7 @@ package com.riftbound.vault.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.riftbound.vault.data.image.CardImageCacheManager
 import com.riftbound.vault.data.image.CardImagePrefetcher
 import com.riftbound.vault.data.local.UserPreferences
 import com.riftbound.vault.data.remote.NetworkMonitor
@@ -19,7 +20,10 @@ import com.riftbound.vault.domain.model.CollectionSortOption
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAnalyticsCalculator
+import com.riftbound.vault.domain.model.ImageCacheSizeLimit
+import com.riftbound.vault.domain.model.ImageStorageStats
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.formatByteSize
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceSourceMode
@@ -75,7 +79,8 @@ class MainViewModel(
     private val repository: CollectionRepository,
     private val imagePrefetcher: CardImagePrefetcher?,
     autoBootstrap: Boolean = true,
-    networkMonitor: NetworkMonitor? = null
+    networkMonitor: NetworkMonitor? = null,
+    private val imageCacheManager: CardImageCacheManager? = null
 ) : ViewModel() {
 
     private val _collectionFilter = MutableStateFlow(CatalogFilterState(sortOption = CollectionSortOption.VALUE_DESC))
@@ -98,6 +103,9 @@ class MainViewModel(
 
     val isOnline: StateFlow<Boolean> = (networkMonitor?.isOnline ?: flowOf(true))
         .stateIn(viewModelScope, SharingStarted.Eagerly, networkMonitor?.isCurrentlyOnline() ?: true)
+
+    val imageStorageStats: StateFlow<ImageStorageStats> =
+        imageCacheManager?.storageStats ?: MutableStateFlow(ImageStorageStats())
 
     private val allCardsFlow: StateFlow<List<CardWithCollection>> = repository.observeAllCardsWithCollection()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -320,14 +328,16 @@ class MainViewModel(
                 )
             }
             suspendRunCatching {
-                val urls = (repository.getOwnedImageUrls() + RuneterraRegionCatalog.allCrestUrls).distinct()
-                val ok = prefetcher.prefetchUrls(urls) { done, total ->
+                val urls = (repository.getOwnedAndFavoriteImageUrls() + RuneterraRegionCatalog.allCrestUrls).distinct()
+                val ok = prefetcher.prefetchToOfflineVault(urls) { done, total ->
                     _syncState.update { it.copy(imagePrefetchProgress = "$done / $total images") }
                 }
+                val stats = imageCacheManager?.refreshStorageStats()
                 _syncState.update {
                     it.copy(isPrefetchingImages = false, imagePrefetchProgress = null)
                 }
-                emitMessage("$ok images de votre classeur mises en cache hors-ligne.")
+                val sizeSuffix = stats?.let { " (${formatByteSize(it.offlineVaultBytes)})" }.orEmpty()
+                emitMessage("$ok images (classeur & favoris) en cache hors-ligne$sizeSuffix.")
             }.onFailure { e ->
                 _syncState.update {
                     it.copy(
@@ -594,17 +604,64 @@ class MainViewModel(
         }
     }
 
+    fun refreshImageStorageStats() {
+        val manager = imageCacheManager ?: return
+        viewModelScope.launch {
+            suspendRunCatching { manager.refreshStorageStats() }
+        }
+    }
+
+    fun updateImageCacheLimit(limit: ImageCacheSizeLimit) {
+        viewModelScope.launch {
+            suspendRunCatching {
+                repository.updateImageCacheLimit(limit)
+                imageCacheManager?.updateCacheLimit(limit)
+                emitMessage("Plafond du cache images fixé à ${limit.label}.")
+            }.onFailure { e ->
+                emitMessage("Impossible de modifier le plafond : ${e.localizedMessage}", isError = true)
+            }
+        }
+    }
+
+    fun updateImageDataSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateImageDataSaverEnabled(enabled)
+        }
+    }
+
+    fun clearImageCache(alsoClearOfflineVault: Boolean = false) {
+        val manager = imageCacheManager ?: return
+        viewModelScope.launch {
+            suspendRunCatching {
+                manager.clearCoilCache()
+                if (alsoClearOfflineVault) {
+                    manager.clearOfflineVault()
+                }
+                val msg = if (alsoClearOfflineVault) {
+                    "Cache images et coffre hors-ligne vidés."
+                } else {
+                    "Cache images vidé (coffre hors-ligne conservé)."
+                }
+                emitMessage(msg)
+            }.onFailure { e ->
+                emitMessage("Erreur lors de la purge : ${e.localizedMessage}", isError = true)
+            }
+        }
+    }
+
     class Factory(
         private val repository: CollectionRepository,
         private val imagePrefetcher: CardImagePrefetcher,
-        private val networkMonitor: NetworkMonitor? = null
+        private val networkMonitor: NetworkMonitor? = null,
+        private val imageCacheManager: CardImageCacheManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return MainViewModel(
                 repository = repository,
                 imagePrefetcher = imagePrefetcher,
-                networkMonitor = networkMonitor
+                networkMonitor = networkMonitor,
+                imageCacheManager = imageCacheManager
             ) as T
         }
     }

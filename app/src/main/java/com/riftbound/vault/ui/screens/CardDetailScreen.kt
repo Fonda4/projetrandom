@@ -84,6 +84,7 @@ import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckMembershipForCard
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.domain.model.PriceHistoryPoint
 import com.riftbound.vault.domain.model.PriceValuationCalculator
@@ -98,6 +99,7 @@ import com.riftbound.vault.ui.components.Card3DDragMode
 import com.riftbound.vault.ui.components.Interactive3DCard
 import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.cardHeroSharedElement
+import com.riftbound.vault.ui.components.rememberCardImageRequest
 import com.riftbound.vault.ui.components.formatSignedMoneyDelta
 import com.riftbound.vault.ui.components.formatTimestamp
 import com.riftbound.vault.ui.components.formatValuation
@@ -1063,8 +1065,12 @@ private fun RelatedCardCarouselSection(
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             if (related.imageUrl.isNotBlank()) {
+                                val relatedRequest = rememberCardImageRequest(
+                                    rawUrl = related.imageUrl,
+                                    tier = ImageQualityTier.THUMBNAIL
+                                )
                                 AsyncImage(
-                                    model = related.imageUrl,
+                                    model = relatedRequest,
                                     contentDescription = related.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()

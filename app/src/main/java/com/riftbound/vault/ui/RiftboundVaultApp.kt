@@ -66,7 +66,9 @@ import com.riftbound.vault.di.AppContainer
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.ui.components.FloatingHextechNavBar
 import com.riftbound.vault.ui.components.FloatingNavTab
+import com.riftbound.vault.ui.components.ImageStorageUiConfig
 import com.riftbound.vault.ui.components.LocalAnimatedVisibilityScope
+import com.riftbound.vault.ui.components.LocalImageStorageConfig
 import com.riftbound.vault.ui.components.LocalSharedTransitionScope
 import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.RegionMotifBackground
@@ -111,12 +113,22 @@ fun RiftboundVaultApp(container: AppContainer) {
         factory = MainViewModel.Factory(
             repository = container.collectionRepository,
             imagePrefetcher = container.imagePrefetcher,
-            networkMonitor = container.networkMonitor
+            networkMonitor = container.networkMonitor,
+            imageCacheManager = container.imageCacheManager
         )
     )
     val decksViewModel: DecksViewModel = viewModel(
         factory = DecksViewModel.Factory(container.collectionRepository)
     )
+    val appPrefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+    val appOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
+    val imageStorageConfig = remember(appPrefs.imageDataSaverEnabled, container.offlineCardImageStore, appOnline) {
+        ImageStorageUiConfig(
+            dataSaverEnabled = appPrefs.imageDataSaverEnabled,
+            offlineStore = container.offlineCardImageStore,
+            isOnline = appOnline
+        )
+    }
 
     LaunchedEffect(mainViewModel, decksViewModel) {
         merge(mainViewModel.snackbarEvents, decksViewModel.snackbarEvents).collect { event ->
@@ -156,6 +168,7 @@ fun RiftboundVaultApp(container: AppContainer) {
     val useNavigationRail = with(density) { windowInfo.containerSize.width.toDp() } >= 600.dp
     val showTabChrome = currentTab != null
 
+    CompositionLocalProvider(LocalImageStorageConfig provides imageStorageConfig) {
     Row(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = showTabChrome && useNavigationRail) {
             NavigationRail(
@@ -398,6 +411,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
                                     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
                                     val regionArtworks by mainViewModel.regionRepresentativeArtworks.collectAsStateWithLifecycle()
+                                    val storageStats by mainViewModel.imageStorageStats.collectAsStateWithLifecycle()
 
                                     SettingsScreen(
                                         preferences = prefs,
@@ -406,6 +420,11 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         regionRepresentativeArtworks = regionArtworks,
                                         onSelectRegionTheme = mainViewModel::updateRegionTheme,
                                         onToggleHideCollectionPrices = mainViewModel::updateHideCollectionPrices,
+                                        imageStorageStats = storageStats,
+                                        onRefreshImageStorageStats = mainViewModel::refreshImageStorageStats,
+                                        onSelectImageCacheLimit = mainViewModel::updateImageCacheLimit,
+                                        onToggleImageDataSaver = mainViewModel::updateImageDataSaverEnabled,
+                                        onClearImageCache = mainViewModel::clearImageCache,
                                         onSelectCurrency = mainViewModel::setCurrency,
                                         onSelectDefaultLanguage = mainViewModel::setDefaultCardLanguage,
                                         onSelectValuationBasis = mainViewModel::setValuationBasis,
@@ -553,6 +572,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                 }
             }
         }
+    }
     }
 }
 

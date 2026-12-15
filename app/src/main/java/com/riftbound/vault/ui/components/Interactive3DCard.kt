@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.ui.theme.FoilPurple
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.RunicTeal
@@ -95,6 +96,7 @@ fun Interactive3DCard(
     dragMode: Card3DDragMode = Card3DDragMode.HORIZONTAL_ONLY,
     maxTiltDegrees: Float = 18f,
     cornerRadius: Dp = 18.dp,
+    qualityTier: ImageQualityTier = ImageQualityTier.HD,
     onTap: (() -> Unit)? = null,
     overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
@@ -402,8 +404,12 @@ fun Interactive3DCard(
                 }
             }
     ) {
+        val imageRequest = rememberCardImageRequest(
+            rawUrl = imageUrl,
+            tier = qualityTier
+        )
         AsyncImage(
-            model = imageUrl,
+            model = imageRequest,
             contentDescription = contentDescription,
             contentScale = cardImageContentScale(imageUrl),
             modifier = Modifier

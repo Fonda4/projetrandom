@@ -1,6 +1,7 @@
 package com.riftbound.vault.data.repository
 
 import com.riftbound.vault.data.local.UserPreferences
+import com.riftbound.vault.data.image.OfflineCardImageStore
 import com.riftbound.vault.data.local.UserPreferencesRepository
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
@@ -36,7 +37,9 @@ import com.riftbound.vault.domain.model.DeckMembershipForCard
 import com.riftbound.vault.domain.model.DeckTextCodec
 import com.riftbound.vault.domain.model.DeckWithStats
 import com.riftbound.vault.domain.model.DeckZone
+import com.riftbound.vault.domain.model.ImageCacheSizeLimit
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceHistoryPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
@@ -100,7 +103,8 @@ class CollectionRepository(
         CustomProxyPriceDataSource(http = http, proxyBaseUrl = url, apiKey = key, json = json)
     },
     private val priceHistoryDao: PriceHistoryDao? = null,
-    private val favoriteDao: FavoriteDao? = null
+    private val favoriteDao: FavoriteDao? = null,
+    private val offlineImageStore: OfflineCardImageStore? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val catalogSyncMutex = Mutex()
@@ -230,6 +234,7 @@ class CollectionRepository(
         val existing = dao.getFavorite(cardId)
         if (existing != null) {
             dao.deleteFavorite(cardId)
+            pruneOfflineImagesIfNeeded()
             false
         } else {
             dao.upsertFavorite(FavoriteCardEntity(cardId = cardId, favoritedAt = System.currentTimeMillis()))
@@ -722,6 +727,9 @@ class CollectionRepository(
             delta = delta,
             purchaseCurrency = before?.purchaseCurrency ?: currency
         )
+        if (delta < 0) {
+            pruneOfflineImagesIfNeeded()
+        }
         before
     }
 
@@ -748,6 +756,9 @@ class CollectionRepository(
                 )
             }
         }
+        if (delta < 0) {
+            pruneOfflineImagesIfNeeded()
+        }
     }
 
     suspend fun setOwnedCopy(
@@ -771,6 +782,9 @@ class CollectionRepository(
             purchasePrice = sanitizedPrice,
             purchaseCurrency = resolvedCurrency
         )
+        if (quantity <= 0) {
+            pruneOfflineImagesIfNeeded()
+        }
     }
 
     fun observePriceHistoryForCard(cardId: String): Flow<List<PriceHistoryPoint>> =
@@ -945,6 +959,18 @@ class CollectionRepository(
         collectionDao.getOwnedImageUrls()
     }
 
+    suspend fun getOwnedAndFavoriteImageUrls(): List<String> = withContext(Dispatchers.IO) {
+        collectionDao.getOwnedAndFavoriteImageUrls()
+    }
+
+    suspend fun pruneOfflineImagesIfNeeded(): Int = withContext(Dispatchers.IO) {
+        val store = offlineImageStore ?: return@withContext 0
+        runCatching {
+            val active = (collectionDao.getOwnedAndFavoriteImageUrls() + RuneterraRegionCatalog.allCrestUrls).toSet()
+            store.pruneToKeep(active)
+        }.getOrDefault(0)
+    }
+
     suspend fun updateCurrency(currency: CurrencyPreference) {
         prefsRepo.setCurrency(currency)
     }
@@ -979,6 +1005,14 @@ class CollectionRepository(
 
     suspend fun updateHideCollectionPrices(hide: Boolean) {
         prefsRepo.setHideCollectionPrices(hide)
+    }
+
+    suspend fun updateImageCacheLimit(limit: ImageCacheSizeLimit) {
+        prefsRepo.setImageCacheLimit(limit)
+    }
+
+    suspend fun updateImageDataSaverEnabled(enabled: Boolean) {
+        prefsRepo.setImageDataSaverEnabled(enabled)
     }
 
     companion object {

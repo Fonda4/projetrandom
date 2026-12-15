@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.ChampionShowcaseItem
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.RegionShowcaseItem
 import com.riftbound.vault.domain.model.RiftCard
 
@@ -221,8 +222,12 @@ private fun RegionShowcaseChipCard(
         Box(modifier = Modifier.fillMaxSize()) {
             val rep = item.representativeCard
             if (rep != null && rep.imageUrl.isNotBlank()) {
+                val repRequest = rememberCardImageRequest(
+                    rawUrl = rep.imageUrl,
+                    tier = ImageQualityTier.THUMBNAIL
+                )
                 AsyncImage(
-                    model = rep.imageUrl,
+                    model = repRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

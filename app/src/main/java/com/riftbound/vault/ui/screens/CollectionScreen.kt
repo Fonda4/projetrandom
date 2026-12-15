@@ -67,6 +67,7 @@ import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CollectionSummary
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.RiftCard
@@ -78,6 +79,7 @@ import com.riftbound.vault.ui.components.CardBrowserMode
 import com.riftbound.vault.ui.components.CollectionAnalyticsSection
 import com.riftbound.vault.ui.components.IllustratedEmptyOrSyncState
 import com.riftbound.vault.ui.components.RiftCardGridItem
+import com.riftbound.vault.ui.components.rememberCardImageRequest
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.SetCompletionBottomSheet
 import com.riftbound.vault.ui.components.SetCompletionTriggerStrip
@@ -491,8 +493,12 @@ private fun CollectionHeroBanner(
                 .height(IntrinsicSize.Min)
         ) {
             if (featuredCard?.imageUrl?.isNotBlank() == true) {
+                val featuredRequest = rememberCardImageRequest(
+                    rawUrl = featuredCard.imageUrl,
+                    tier = ImageQualityTier.THUMBNAIL
+                )
                 AsyncImage(
-                    model = featuredCard.imageUrl,
+                    model = featuredRequest,
                     contentDescription = "Illustration vedette : ${featuredCard.name}",
                     contentScale = ContentScale.Crop,
                     alpha = 0.42f,

@@ -43,6 +43,7 @@ import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceValuationCalculator
@@ -326,8 +327,12 @@ private fun TopValuableCardRow(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.width(22.dp)
             )
+            val moverRequest = rememberCardImageRequest(
+                rawUrl = item.card.imageUrl,
+                tier = ImageQualityTier.THUMBNAIL
+            )
             AsyncImage(
-                model = item.card.imageUrl,
+                model = moverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

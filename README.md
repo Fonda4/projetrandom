@@ -1,4 +1,4 @@
-# Riftbound Vault — V1.2 (`v1.2.0`)
+# Riftbound Vault — V1.3 (`v1.3.0`)
 
 Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie sans prix (*Mode Musée*), fiche univers & variantes, et suivi complet des cotes et decks.
 
@@ -10,22 +10,35 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
   <img src="docs/images/v12_themes_gallery.png" width="100%" alt="Galerie des 10 thèmes Runeterra (Hextech, Ixtal, Ionia, Freljord, Demacia Clair, Îles Obscures, Noxus, Shurima, Néant, Targon)" />
 </p>
 
-## Aperçu des fonctionnalités (`v1.2.0`)
+## Aperçu des fonctionnalités (`v1.3.0`)
 
 <table>
   <tr>
+    <td align="center"><img src="docs/images/v13_storage_settings.png" width="210" alt="Stockage & Cache Images WebP" /><br /><sub><b>Stockage & Cache Images (v1.3)</b></sub></td>
     <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Mode Musée" /><br /><sub><b>Demacia Clair & Mode Musée</b></sub></td>
     <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair (prix visibles)" /><br /><sub><b>Catalogue (prix conservés)</b></sub></td>
     <td align="center"><img src="docs/images/v12_catalog_regions.png" width="210" alt="Exploration par Régions & Champions" /><br /><sub><b>Explorer : Régions & Champions</b></sub></td>
-    <td align="center"><img src="docs/images/v12_card_detail_fan.png" width="210" alt="Fiche Carte Fan (Région, Univers, Variantes)" /><br /><sub><b>Fiche Carte : ❤️, Région & Univers</b></sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/images/v12_card_detail_fan.png" width="210" alt="Fiche Carte Fan (Région, Univers, Variantes)" /><br /><sub><b>Fiche Carte : ❤️, Région & Univers</b></sub></td>
     <td align="center"><img src="docs/images/v12_card_detail_bottom.png" width="210" alt="Variantes, Prix & Cartes liées" /><br /><sub><b>Variantes, Prix & Cartes liées</b></sub></td>
     <td align="center"><img src="docs/images/v12_settings_themes.png" width="210" alt="Sélecteur de thème Runeterra" /><br /><sub><b>Sélecteur 10 thèmes (Paramètres)</b></sub></td>
-    <td align="center"><img src="docs/images/deck-detail.png" width="210" alt="Decks & Analytics" /><br /><sub><b>Decks, Couverture & Analytics</b></sub></td>
     <td align="center"><img src="docs/images/simulator.png" width="210" alt="Simulateur main de départ" /><br /><sub><b>Simulateur hypergéométrique</b></sub></td>
   </tr>
 </table>
+
+---
+
+## Nouveautés V1.3 (`v1.3.0`) — Optimisation Stockage & Cache Images
+
+### 1. Stratégie hybride 2 niveaux (`THUMBNAIL` vs `HD`)
+- **Grilles, Carrousels & Couvertures (~27 Ko/carte)** : chargement de miniatures **WebP `360px`** sur le CDN Riot/Sanity (`−97,1 %` vs PNG brut `921 Ko`, soit **~47,7 Mo** pour **1 800 cartes** au lieu de ~1,62 Go) et `_in_400x400.jpg` (`~31 Ko`) sur TCGplayer.
+- **Fiche Carte 3D & Zoom plein écran** : chargement **HD WebP (`744×1039`, ~109 Ko, −88 %)** / `_in_1000x1000.jpg` avec transition instantanée sans flash (`placeholderMemoryCacheKey`) depuis la miniature en mémoire et repli hors-ligne automatique (`NetworkMonitor`).
+
+### 2. Coffre hors-ligne WebP & Contrôle dans `Paramètres`
+- **Coffre hors-ligne dédié (`filesDir/offline_card_images`)** : compresse les cartes du **Classeur**, les **Favoris ❤️** et les **13 emblèmes** en WebP (`WEBP_LOSSY` API 30+ / `WEBP` API 26–29), avec **nettoyage automatique** dès qu'une carte est retirée du classeur/favoris.
+- **Tableau de bord Stockage (`SettingsScreen`)** : affichage temps réel du **Cache images** et du **Coffre hors-ligne**, toggle **« Mode économie de stockage »**, paliers appliqués à chaud (**`50 Mo` / `100 Mo` par défaut / `250 Mo`**), et purge **« Vider le cache images »** avec dialogue de confirmation (préservant le coffre hors-ligne par défaut).
+- **Qualité & Vérifications** : **58/58** tests unitaires, Room & Compose UI (**12 suites**), **`0`** erreur Android Lint, **`0`** warning Kotlin, audit qualité **`9,0 / 10`**.
 
 ---
 
@@ -62,10 +75,10 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 
 ---
 
-## Installer l'application (`v1.2.0`)
+## Installer l'application (`v1.3.0`)
 
-1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.2.0) du dépôt GitHub.
-2. Téléchargez **`RiftboundVault-v1.2.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte depuis V1.0/V1.1 grâce aux migrations Room `1 → 6`).
+1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.3.0) du dépôt GitHub.
+2. Téléchargez **`RiftboundVault-v1.3.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte depuis V1.0/V1.1/V1.2 grâce aux migrations Room `1 → 6`).
 3. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
 
 ---
@@ -81,7 +94,7 @@ Prérequis : JDK 17+, Android SDK (`compileSdk = 37`, `targetSdk = 37`, `minSdk 
 # Compiler l'APK Release minifié (R8 + shrinkResources)
 .\gradlew.bat assembleRelease --no-daemon
 
-# Exécuter les 53 tests unitaires, Room & Compose UI (Robolectric)
+# Exécuter les 58 tests unitaires, Room & Compose UI (Robolectric)
 .\gradlew.bat testDebugUnitTest --no-daemon
 
 # Vérifier Android Lint

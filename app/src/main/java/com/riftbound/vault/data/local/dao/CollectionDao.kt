@@ -79,6 +79,17 @@ interface CollectionDao {
     )
     suspend fun getOwnedImageUrls(): List<String>
 
+    @Query(
+        """
+        SELECT DISTINCT c.imageUrl FROM cards c
+        WHERE c.imageUrl != '' AND (
+            EXISTS (SELECT 1 FROM owned_cards o WHERE o.cardId = c.id AND o.quantity > 0)
+            OR EXISTS (SELECT 1 FROM favorite_cards f WHERE f.cardId = c.id)
+        )
+        """
+    )
+    suspend fun getOwnedAndFavoriteImageUrls(): List<String>
+
     @Transaction
     suspend fun adjustQuantity(
         cardId: String,

@@ -35,6 +35,6 @@ class RiftboundApplication : Application(), SingletonImageLoader.Factory, Config
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        return container.imageLoader
+        return container.imageCacheManager.currentImageLoader.value
     }
 }

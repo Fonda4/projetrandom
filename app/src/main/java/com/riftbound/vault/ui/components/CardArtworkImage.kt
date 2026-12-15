@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.riftbound.vault.R
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.HextechGoldLight
@@ -45,7 +46,8 @@ fun CardArtworkImage(
     contentDescription: String? = null,
     clipShape: Shape? = null,
     sharedShimmer: Shimmer? = null,
-    compactPlaceholder: Boolean = false
+    compactPlaceholder: Boolean = false,
+    qualityTier: ImageQualityTier = ImageQualityTier.THUMBNAIL
 ) {
     val domainStyle = remember(card.domains) { ArcaneDomainPalette.forCard(card) }
     val backdropBrush = remember(card.id, card.domains) { ArcaneDomainPalette.cardBackgroundBrush(card) }
@@ -58,8 +60,12 @@ fun CardArtworkImage(
         contentAlignment = Alignment.Center
     ) {
         if (card.imageUrl.isNotBlank()) {
+            val imageRequest = rememberCardImageRequest(
+                rawUrl = card.imageUrl,
+                tier = qualityTier
+            )
             AsyncImage(
-                model = card.imageUrl,
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = if (card.isLandscape) ContentScale.Fit else ContentScale.Crop,
                 onState = { state -> imageState = state },

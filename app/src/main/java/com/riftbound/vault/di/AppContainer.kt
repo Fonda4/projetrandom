@@ -3,8 +3,9 @@ package com.riftbound.vault.di
 import android.content.Context
 import androidx.room.withTransaction
 import coil3.ImageLoader
-import com.riftbound.vault.data.image.CardImageLoaderFactory
+import com.riftbound.vault.data.image.CardImageCacheManager
 import com.riftbound.vault.data.image.CardImagePrefetcher
+import com.riftbound.vault.data.image.OfflineCardImageStore
 import com.riftbound.vault.data.local.RiftboundDatabase
 import com.riftbound.vault.data.local.UserPreferencesRepository
 import com.riftbound.vault.data.remote.ExchangeRateDataSource
@@ -31,12 +32,28 @@ class AppContainer(context: Context) {
         NetworkMonitor(appContext)
     }
 
-    val imageLoader: ImageLoader by lazy {
-        CardImageLoaderFactory.create(appContext, httpClientHelper.client)
+    val offlineCardImageStore: OfflineCardImageStore by lazy {
+        OfflineCardImageStore(appContext)
     }
 
+    val imageCacheManager: CardImageCacheManager by lazy {
+        CardImageCacheManager(
+            context = appContext,
+            okHttpClient = httpClientHelper.client,
+            offlineStore = offlineCardImageStore
+        )
+    }
+
+    val imageLoader: ImageLoader
+        get() = imageCacheManager.currentImageLoader.value
+
     val imagePrefetcher: CardImagePrefetcher by lazy {
-        CardImagePrefetcher(appContext, imageLoader)
+        CardImagePrefetcher(
+            context = appContext,
+            imageLoader = imageLoader,
+            okHttpClient = httpClientHelper.client,
+            offlineStore = offlineCardImageStore
+        )
     }
 
     val preferencesRepository: UserPreferencesRepository by lazy {
@@ -61,7 +78,8 @@ class AppContainer(context: Context) {
             exchangeRateProvider = ExchangeRateDataSource(httpClientHelper),
             transactionRunner = { block -> database.withTransaction { block() } },
             priceHistoryDao = database.priceHistoryDao(),
-            favoriteDao = database.favoriteDao()
+            favoriteDao = database.favoriteDao(),
+            offlineImageStore = offlineCardImageStore
         )
     }
 }

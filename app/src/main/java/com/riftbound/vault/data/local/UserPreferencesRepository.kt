@@ -6,11 +6,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.ImageCacheSizeLimit
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.ValuationBasis
@@ -44,7 +46,9 @@ data class UserPreferences(
     val lastFxSyncAt: Long = 0L,
     val manualFxOverride: Boolean = false,
     val regionTheme: RegionTheme = RegionTheme.HEXTECH,
-    val hideCollectionPrices: Boolean = false
+    val hideCollectionPrices: Boolean = false,
+    val imageCacheLimit: ImageCacheSizeLimit = ImageCacheSizeLimit.DEFAULT,
+    val imageDataSaverEnabled: Boolean = true
 ) {
     companion object {
         const val DEFAULT_EUR_PER_USD_RATE = 0.92
@@ -104,6 +108,8 @@ class UserPreferencesRepository(
         val MANUAL_FX_OVERRIDE = booleanPreferencesKey("manual_fx_override")
         val REGION_THEME = stringPreferencesKey("region_theme")
         val HIDE_COLLECTION_PRICES = booleanPreferencesKey("hide_collection_prices")
+        val IMAGE_CACHE_LIMIT_MB = intPreferencesKey("image_cache_limit_mb")
+        val IMAGE_DATA_SAVER_ENABLED = booleanPreferencesKey("image_data_saver_enabled")
     }
 
     private val apiKeyState = MutableStateFlow("")
@@ -148,7 +154,9 @@ class UserPreferencesRepository(
             lastFxSyncAt = prefs[Keys.LAST_FX_SYNC] ?: 0L,
             manualFxOverride = prefs[Keys.MANUAL_FX_OVERRIDE] ?: false,
             regionTheme = RegionTheme.fromId(prefs[Keys.REGION_THEME]),
-            hideCollectionPrices = prefs[Keys.HIDE_COLLECTION_PRICES] ?: false
+            hideCollectionPrices = prefs[Keys.HIDE_COLLECTION_PRICES] ?: false,
+            imageCacheLimit = ImageCacheSizeLimit.fromMb(prefs[Keys.IMAGE_CACHE_LIMIT_MB]),
+            imageDataSaverEnabled = prefs[Keys.IMAGE_DATA_SAVER_ENABLED] ?: true
         )
     }.distinctUntilChanged()
 
@@ -259,5 +267,23 @@ class UserPreferencesRepository(
 
     suspend fun setHideCollectionPrices(hide: Boolean) {
         context.dataStore.edit { it[Keys.HIDE_COLLECTION_PRICES] = hide }
+    }
+
+    suspend fun setImageCacheLimit(limit: ImageCacheSizeLimit) {
+        context.applicationContext
+            .getSharedPreferences(IMAGE_CACHE_BOOT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(BOOT_KEY_CACHE_LIMIT_MB, limit.megabytes)
+            .apply()
+        context.dataStore.edit { it[Keys.IMAGE_CACHE_LIMIT_MB] = limit.megabytes }
+    }
+
+    suspend fun setImageDataSaverEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.IMAGE_DATA_SAVER_ENABLED] = enabled }
+    }
+
+    companion object {
+        const val IMAGE_CACHE_BOOT_PREFS = "riftbound_image_cache_boot"
+        const val BOOT_KEY_CACHE_LIMIT_MB = "max_mb"
     }
 }

@@ -91,6 +91,7 @@ import com.riftbound.vault.domain.model.DeckCardEntry
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
 import com.riftbound.vault.domain.model.DeckZone
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.RuneterraRegionCatalog
@@ -104,6 +105,7 @@ import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.components.formatValuation
+import com.riftbound.vault.ui.components.rememberCardImageRequest
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.PositiveGreen
 import com.riftbound.vault.ui.theme.regionChrome
@@ -758,8 +760,12 @@ private fun DeckHeaderCard(
                 ) {
                     val coverUrl = deckStats.coverCard?.imageUrl
                     if (!coverUrl.isNullOrBlank()) {
+                        val coverRequest = rememberCardImageRequest(
+                            rawUrl = coverUrl,
+                            tier = ImageQualityTier.THUMBNAIL
+                        )
                         AsyncImage(
-                            model = coverUrl,
+                            model = coverRequest,
                             contentDescription = "Illustration leader : ${deckStats.coverCard.name}",
                             contentScale = ContentScale.Crop,
                             alpha = 0.55f,

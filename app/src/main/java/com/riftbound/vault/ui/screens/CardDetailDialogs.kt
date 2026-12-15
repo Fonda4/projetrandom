@@ -80,6 +80,7 @@ import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckMembershipForCard
+import com.riftbound.vault.domain.model.ImageQualityTier
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.domain.model.PriceValuationCalculator
 import com.riftbound.vault.domain.model.RiftCard
@@ -163,6 +164,7 @@ internal fun ZoomableCardDialog(
                     isHolographic = isHolographic,
                     dragMode = Card3DDragMode.FREE_2D,
                     maxTiltDegrees = 24f,
+                    qualityTier = ImageQualityTier.HD,
                     modifier = Modifier
                         .width(cardWidth)
                         .aspectRatio(aspect)
@@ -190,6 +192,7 @@ internal fun ZoomableCardDialog(
                     card = card,
                     contentDescription = card.name,
                     clipShape = RoundedCornerShape(16.dp),
+                    qualityTier = ImageQualityTier.HD,
                     modifier = Modifier
                         .width(cardWidth)
                         .aspectRatio(aspect)

@@ -12,6 +12,9 @@ interface PriceDao {
     @Query("SELECT * FROM card_prices")
     fun observeAllPrices(): Flow<List<CardPriceEntity>>
 
+    @Query("SELECT * FROM card_prices")
+    suspend fun getAllPrices(): List<CardPriceEntity>
+
     @Query("SELECT * FROM card_prices WHERE cardId = :cardId")
     fun observePricesForCard(cardId: String): Flow<List<CardPriceEntity>>
 
@@ -21,13 +24,13 @@ interface PriceDao {
     @Query("SELECT MAX(fetchedAt) FROM card_prices")
     suspend fun getLatestFetchTimestamp(): Long?
 
-    @Query("SELECT MAX(fetchedAt) FROM card_prices WHERE source NOT LIKE 'CDP%'")
+    @Query("SELECT MAX(fetchedAt) FROM card_prices WHERE source != 'CDP_SNAPSHOT'")
     suspend fun getLatestAutoSyncTimestamp(): Long?
 
     @Query("SELECT COUNT(*) FROM card_prices")
     suspend fun getPriceRowCount(): Int
 
-    @Query("SELECT COUNT(*) FROM card_prices WHERE source NOT LIKE 'CDP%'")
+    @Query("SELECT COUNT(*) FROM card_prices WHERE source != 'CDP_SNAPSHOT'")
     suspend fun getAutoSyncPriceRowCount(): Int
 
     @Upsert

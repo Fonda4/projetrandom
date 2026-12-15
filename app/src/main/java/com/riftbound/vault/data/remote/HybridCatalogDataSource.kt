@@ -39,91 +39,169 @@ class HybridCatalogDataSource(
             }.getOrDefault(emptyList())
         }
 
-        val primarySets = primarySetsDeferred.await()
-        val primaryCards = primaryCardsDeferred.await()
+        val primarySets = primarySetsDeferred.await().toMutableList()
+        val primaryCards = primaryCardsDeferred.await().toMutableList()
         val allTcgGroups = tcgGroupsDeferred.await()
 
-        val knownGroupIds = primarySets.mapNotNull { it.tcgplayerGroupId }.toSet()
-        val knownSetIds = primarySets.map { it.setId.uppercase() }.toSet()
-        val knownTcgIds = primaryCards.mapNotNull { it.tcgplayerId }.toHashSet()
-
-        val supplementary = if (allTcgGroups.isNotEmpty()) {
-            suspendRunCatching {
-                fetchMissingTcgcsvCatalog(
-                    allGroups = allTcgGroups,
-                    knownGroupIds = knownGroupIds,
-                    knownSetIds = knownSetIds,
-                    knownTcgIds = knownTcgIds
-                )
-            }.getOrDefault(CatalogPayload(emptyList(), emptyList()))
-        } else {
-            CatalogPayload(emptyList(), emptyList())
+        if (allTcgGroups.isEmpty()) {
+            return@coroutineScope CatalogPayload(sets = primarySets, cards = primaryCards)
         }
 
-        CatalogPayload(
-            sets = primarySets + supplementary.sets,
-            cards = primaryCards + supplementary.cards
-        )
+        val mergeResult = suspendRunCatching {
+            mergeAllTcgcsvGroups(
+                allGroups = allTcgGroups,
+                primarySets = primarySets,
+                primaryCards = primaryCards
+            )
+        }.getOrDefault(CatalogPayload(sets = primarySets, cards = primaryCards))
+
+        mergeResult
     }
 
-    private suspend fun fetchMissingTcgcsvCatalog(
+    private suspend fun mergeAllTcgcsvGroups(
         allGroups: List<TcgcsvGroupDto>,
-        knownGroupIds: Set<String>,
-        knownSetIds: Set<String>,
-        knownTcgIds: Set<String>
+        primarySets: MutableList<CardSetEntity>,
+        primaryCards: MutableList<CardEntity>
     ): CatalogPayload = coroutineScope {
-        val missingGroups = allGroups.filter { group ->
-            val gid = group.groupId.toString()
-            val abbr = group.abbreviation?.trim()?.uppercase().orEmpty()
-            gid !in knownGroupIds && (abbr.isEmpty() || abbr !in knownSetIds)
+        val setIndexByAbbr = HashMap<String, Int>(primarySets.size)
+        val knownGroupIds = HashSet<String>(primarySets.size)
+        primarySets.forEachIndexed { idx, set ->
+            setIndexByAbbr[set.setId.uppercase()] = idx
+            set.tcgplayerGroupId?.takeIf { it.isNotBlank() }?.let { knownGroupIds.add(it) }
         }
 
-        if (missingGroups.isEmpty()) return@coroutineScope CatalogPayload(emptyList(), emptyList())
+        val knownTcgIds = HashSet<String>(primaryCards.size * 2)
+        val primaryIndicesBySet = HashMap<String, MutableList<Int>>()
+        primaryCards.forEachIndexed { idx, card ->
+            card.tcgplayerId?.takeIf { it.isNotBlank() }?.let { knownTcgIds.add(it) }
+            primaryIndicesBySet.getOrPut(card.setId.uppercase()) { ArrayList() }.add(idx)
+        }
+
+        val groupProductsList = ArrayList<Pair<TcgcsvGroupDto, List<TcgcsvProductDto>>>(allGroups.size)
+        for (batch in allGroups.chunked(4)) {
+            val fetched = batch.map { group ->
+                async {
+                    val products = suspendRunCatching {
+                        val productsRaw = http.getString(
+                            "$tcgcsvBaseUrl/tcgplayer/${TcgcsvPriceDataSource.RIFTBOUND_CATEGORY_ID}/${group.groupId}/products"
+                        )
+                        json.decodeFromString<TcgcsvProductsResponse>(productsRaw).results
+                    }.getOrDefault(emptyList())
+                    group to products
+                }
+            }.awaitAll()
+            groupProductsList.addAll(fetched)
+        }
 
         val extraSets = ArrayList<CardSetEntity>()
         val extraCards = ArrayList<CardEntity>()
 
-        for (batch in missingGroups.chunked(3)) {
-            val batchResults = batch.map { group ->
-                async {
-                    val productsRaw = http.getString(
-                        "$tcgcsvBaseUrl/tcgplayer/${TcgcsvPriceDataSource.RIFTBOUND_CATEGORY_ID}/${group.groupId}/products"
+        for ((group, products) in groupProductsList) {
+            if (products.isEmpty()) continue
+            val setCode = (group.abbreviation?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "TCG${group.groupId}").uppercase()
+
+            // Fill missing tcgplayerGroupId on an existing Riftcodex set when matched by abbreviation
+            val existingSetIdx = setIndexByAbbr[setCode]
+            if (existingSetIdx != null) {
+                val curSet = primarySets[existingSetIdx]
+                if (curSet.tcgplayerGroupId.isNullOrBlank()) {
+                    primarySets[existingSetIdx] = curSet.copy(tcgplayerGroupId = group.groupId.toString())
+                    knownGroupIds.add(group.groupId.toString())
+                }
+            }
+
+            val setCandidateIndices = primaryIndicesBySet[setCode].orEmpty()
+            val mappedNewCards = ArrayList<CardEntity>()
+
+            for (product in products) {
+                val productIdStr = product.productId.toString()
+                if (productIdStr in knownTcgIds) continue
+
+                val parsedCard = product.toCardEntityOrNull(group = group, setCode = setCode)
+                val matchIdx = findMatchingPrimaryCardIndex(
+                    product = product,
+                    parsedCandidate = parsedCard,
+                    primaryCards = primaryCards,
+                    candidateIndices = setCandidateIndices
+                )
+
+                if (matchIdx != null) {
+                    val existing = primaryCards[matchIdx]
+                    if (existing.tcgplayerId.isNullOrBlank()) {
+                        primaryCards[matchIdx] = existing.copy(tcgplayerId = productIdStr)
+                    }
+                    knownTcgIds.add(productIdStr)
+                    continue
+                }
+
+                if (parsedCard != null) {
+                    mappedNewCards.add(parsedCard)
+                    knownTcgIds.add(productIdStr)
+                }
+            }
+
+            extraCards.addAll(mappedNewCards)
+            if (existingSetIdx == null &&
+                group.groupId.toString() !in knownGroupIds &&
+                mappedNewCards.isNotEmpty()
+            ) {
+                extraSets.add(
+                    CardSetEntity(
+                        id = "tcgcsv_set_${group.groupId}",
+                        setId = setCode,
+                        name = group.name.ifBlank { setCode },
+                        cardCount = mappedNewCards.size,
+                        tcgplayerGroupId = group.groupId.toString(),
+                        cardmarketIdsCsv = null,
+                        publishedOn = group.publishedOn
                     )
-                    val products = json.decodeFromString<TcgcsvProductsResponse>(productsRaw).results
-                    val setCode = (group.abbreviation?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: "TCG${group.groupId}").uppercase()
-
-                    val mappedCards = products.mapNotNull { product ->
-                        if (product.productId.toString() in knownTcgIds) return@mapNotNull null
-                        product.toCardEntityOrNull(group = group, setCode = setCode)
-                    }
-
-                    if (mappedCards.isEmpty()) {
-                        null
-                    } else {
-                        val setEntity = CardSetEntity(
-                            id = "tcgcsv_set_${group.groupId}",
-                            setId = setCode,
-                            name = group.name.ifBlank { setCode },
-                            cardCount = mappedCards.size,
-                            tcgplayerGroupId = group.groupId.toString(),
-                            cardmarketIdsCsv = null,
-                            publishedOn = group.publishedOn
-                        )
-                        setEntity to mappedCards
-                    }
-                }
-            }.awaitAll()
-
-            for (pair in batchResults) {
-                if (pair != null) {
-                    extraSets.add(pair.first)
-                    extraCards.addAll(pair.second)
-                }
+                )
             }
         }
 
-        CatalogPayload(sets = extraSets, cards = extraCards)
+        CatalogPayload(
+            sets = primarySets + extraSets,
+            cards = primaryCards + extraCards
+        )
+    }
+
+    private fun findMatchingPrimaryCardIndex(
+        product: TcgcsvProductDto,
+        parsedCandidate: CardEntity?,
+        primaryCards: List<CardEntity>,
+        candidateIndices: List<Int>
+    ): Int? {
+        if (candidateIndices.isEmpty()) return null
+        val numberToken = TcgcsvPriceDataSource.extractNumberTokenFromExtendedData(
+            product.extendedData.firstOrNull { it.name.equals("Number", ignoreCase = true) }?.value
+        )?.lowercase()
+        val prodCleanName = (product.cleanName.ifBlank { product.name }).trim()
+
+        var bestMatchIdx: Int? = null
+        for (idx in candidateIndices) {
+            val existing = primaryCards[idx]
+            val existingToken = TcgcsvPriceDataSource.extractCollectorNumberToken(existing.riftboundId)?.lowercase()
+
+            val tokenMatches = numberToken != null && existingToken != null && existingToken == numberToken
+            val variantMatches = parsedCandidate == null || (
+                existing.isSignature == parsedCandidate.isSignature &&
+                    existing.isOvernumbered == parsedCandidate.isOvernumbered &&
+                    existing.isAlternateArt == parsedCandidate.isAlternateArt
+                )
+            val nameMatches = existing.cleanName.equals(prodCleanName, ignoreCase = true) ||
+                existing.name.equals(product.name, ignoreCase = true)
+
+            if (tokenMatches && variantMatches) {
+                if (existing.tcgplayerId.isNullOrBlank()) return idx
+                if (bestMatchIdx == null) bestMatchIdx = idx
+            } else if (nameMatches && variantMatches) {
+                if (existing.tcgplayerId.isNullOrBlank()) {
+                    bestMatchIdx = idx
+                }
+            }
+        }
+        return bestMatchIdx
     }
 
     private fun TcgcsvProductDto.toCardEntityOrNull(
@@ -185,9 +263,10 @@ class HybridCatalogDataSource(
             isAlternateArt = name.contains("Alternate Art", ignoreCase = true) ||
                 leftToken.endsWith("a", ignoreCase = true),
             isOvernumbered = name.contains("Overnumbered", ignoreCase = true) ||
-                rarity.equals("Showcase", ignoreCase = true),
+                rarity.equals("Showcase", ignoreCase = true) ||
+                (leftToken.contains("*") && !name.contains("Signature", ignoreCase = true) && !rarity.contains("Signature", ignoreCase = true)),
             isSignature = name.contains("Signature", ignoreCase = true) ||
-                leftToken.contains("*"),
+                rarity.contains("Signature", ignoreCase = true),
             updatedOn = modifiedOn
         )
     }

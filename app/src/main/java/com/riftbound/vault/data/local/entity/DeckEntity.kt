@@ -1,5 +1,6 @@
 package com.riftbound.vault.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -13,10 +14,14 @@ data class DeckEntity(
     val isGeneral: Boolean = false,
     val uniqueByCardName: Boolean = false,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "SINGLETON")
+    val deckFormat: String = "SINGLETON"
 ) {
     companion object {
         const val GENERAL_DECK_ID = "deck_general"
+        const val GENERAL_DECK_NAME = "Deck Général (Toutes les cartes)"
+        const val GENERAL_DECK_DESCRIPTION = "Vue complète de toutes les cartes et exclusives disponibles."
     }
 }
 
@@ -47,5 +52,9 @@ data class DeckCardEntity(
     val deckId: String,
     val cardId: String,
     val cardCleanName: String,
-    val addedAt: Long
+    val addedAt: Long,
+    @ColumnInfo(defaultValue = "1")
+    val quantity: Int = 1,
+    @ColumnInfo(defaultValue = "MAIN")
+    val zone: String = "MAIN"
 )

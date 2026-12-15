@@ -6,10 +6,10 @@ import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
 import com.riftbound.vault.data.local.dao.PriceDao
-import com.riftbound.vault.data.local.entity.CardEntity
-import com.riftbound.vault.data.local.entity.CardSetEntity
+import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
+import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
 import com.riftbound.vault.data.local.toDomain
 import com.riftbound.vault.data.local.toEntity
 import com.riftbound.vault.data.remote.CatalogDataSource
@@ -26,14 +26,24 @@ import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAddResult
+import com.riftbound.vault.domain.model.DeckAnalyticsCalculator
+import com.riftbound.vault.domain.model.DeckCardEntry
+import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckMembershipForCard
 import com.riftbound.vault.domain.model.DeckTextCodec
 import com.riftbound.vault.domain.model.DeckWithStats
+import com.riftbound.vault.domain.model.DeckZone
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
+import com.riftbound.vault.domain.model.PriceHistoryPoint
+import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.domain.model.PriceValuationCalculator
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.ValuationBasis
+import com.riftbound.vault.domain.model.WatchlistAlert
+import com.riftbound.vault.domain.model.WatchlistDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,13 +53,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
@@ -57,7 +69,8 @@ data class SyncReport(
     val setsCount: Int = 0,
     val cardsCount: Int = 0,
     val pricesCount: Int = 0,
-    val skippedDueToTtl: Boolean = false
+    val skippedDueToTtl: Boolean = false,
+    val triggeredAlerts: List<TriggeredWatchlistAlert> = emptyList()
 )
 
 data class DeckTextImportReport(
@@ -81,34 +94,68 @@ class CollectionRepository(
     private val transactionRunner: suspend (suspend () -> Unit) -> Unit = { block -> block() },
     private val proxyDataSourceFactory: (String, String) -> PriceDataSource = { url, key ->
         CustomProxyPriceDataSource(http = http, proxyBaseUrl = url, apiKey = key, json = json)
-    }
+    },
+    private val priceHistoryDao: PriceHistoryDao? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val catalogSyncMutex = Mutex()
     private val priceSyncMutex = Mutex()
 
+    private val legacyReconciler = TcgcsvLegacyReconciler(
+        catalogDao = catalogDao,
+        collectionDao = collectionDao,
+        priceDao = priceDao,
+        deckDao = deckDao
+    )
+
+    private val backupManager = CollectionBackupManager(
+        catalogDao = catalogDao,
+        collectionDao = collectionDao,
+        deckDao = deckDao,
+        json = json,
+        transactionRunner = transactionRunner
+    )
+
+    private val historyRecorder = PriceHistoryRecorder(
+        priceHistoryDao = priceHistoryDao,
+        priceDao = priceDao,
+        collectionDao = collectionDao,
+        catalogDao = catalogDao,
+        prefsRepo = prefsRepo
+    )
+
     val userPreferences: Flow<UserPreferences> = prefsRepo.preferences
+
+    /**
+     * Domain catalog mapping isolated from owned-copy mutations and preference edits so
+     * tapping +1/-1 does not re-parse 1,771+ CardEntity domain strings or regexes.
+     */
+    private val sharedDomainCardsFlow: SharedFlow<List<RiftCard>> =
+        catalogDao.observeAllCards()
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val sharedAllCardsFlow: SharedFlow<List<CardWithCollection>> =
         combine(
-            catalogDao.observeAllCards(),
+            sharedDomainCardsFlow,
             collectionDao.observeAllOwned(),
             priceDao.observeAllPrices(),
             prefsRepo.preferences
-        ) { cards, owned, prices, prefs ->
+        ) { domainCards, owned, prices, prefs ->
             val ownedByCard = owned.groupBy { it.cardId }
             val pricesByCard = prices.groupBy { it.cardId }
 
-            cards.map { entity ->
-                val domainCard = entity.toDomain()
-                val domainOwned = ownedByCard[entity.id].orEmpty().map { it.toDomain() }
-                val domainPrices = pricesByCard[entity.id].orEmpty().map { it.toDomain() }
+            domainCards.map { card ->
+                val domainOwned = ownedByCard[card.id].orEmpty().map { it.toDomain() }
+                val domainPrices = pricesByCard[card.id].orEmpty().map { it.toDomain() }
                 CardWithCollection(
-                    card = domainCard,
+                    card = card,
                     ownedCopies = domainOwned,
                     prices = domainPrices,
                     displayCurrency = prefs.currency,
-                    eurPerUsdRate = prefs.eurPerUsdRate
+                    eurPerUsdRate = prefs.eurPerUsdRate,
+                    valuationBasis = prefs.valuationBasis
                 )
             }
         }
@@ -135,7 +182,8 @@ class CollectionRepository(
                     ownedCopies = ownedEntities.map { it.toDomain() },
                     prices = priceEntities.map { it.toDomain() },
                     displayCurrency = prefs.currency,
-                    eurPerUsdRate = prefs.eurPerUsdRate
+                    eurPerUsdRate = prefs.eurPerUsdRate,
+                    valuationBasis = prefs.valuationBasis
                 )
             }
         }.flowOn(Dispatchers.Default)
@@ -144,24 +192,30 @@ class CollectionRepository(
         cardsFlow: Flow<List<CardWithCollection>> = observeAllCardsWithCollection()
     ): Flow<CollectionSummary> =
         combine(cardsFlow, prefsRepo.preferences) { allCards, prefs ->
-            val ownedCards = allCards.filter { it.totalQuantity > 0 }
             var totalCopies = 0
+            var uniqueCards = 0
             var estimatedTotal = 0.0
             var trackedInvested = 0.0
             var trackedMarket = 0.0
             var trackedCopies = 0
             var trackedConverted = false
             var pricedUniqueCards = 0
+            var illiquidCardsCount = 0
             var anyConverted = false
 
-            for (item in ownedCards) {
+            for (item in allCards) {
+                if (item.totalQuantity <= 0) continue
+                uniqueCards++
                 totalCopies += item.totalQuantity
+
                 val valuation = item.primaryOwnedValuation
                 if (valuation.totalValueInDisplayCurrency != null) {
                     estimatedTotal += valuation.totalValueInDisplayCurrency
                     pricedUniqueCards++
                     anyConverted = anyConverted || valuation.isConvertedFromUsd
+                    if (valuation.isIlliquid) illiquidCardsCount++
                 }
+
                 for (copy in item.ownedCopies) {
                     val purchase = copy.purchasePrice
                     if (purchase != null && purchase.isFinite() && purchase >= 0.0 && copy.quantity > 0) {
@@ -180,7 +234,8 @@ class CollectionRepository(
                             printing = copy.printing,
                             prices = item.prices,
                             targetCurrency = prefs.currency,
-                            eurPerUsdRate = prefs.eurPerUsdRate
+                            eurPerUsdRate = prefs.eurPerUsdRate,
+                            valuationBasis = prefs.valuationBasis
                         )
                         val unitMarket = copyMarket.unitPriceInDisplayCurrency
                         if (unitMarket != null) {
@@ -193,14 +248,16 @@ class CollectionRepository(
 
             CollectionSummary(
                 totalCopies = totalCopies,
-                uniqueCards = ownedCards.size,
+                uniqueCards = uniqueCards,
                 estimatedTotalValue = estimatedTotal,
                 totalInvestedValue = trackedInvested,
                 trackedMarketValue = trackedMarket,
                 trackedCopiesCount = trackedCopies,
                 trackedHasConvertedPrices = trackedConverted,
                 pricedUniqueCards = pricedUniqueCards,
+                illiquidCardsCount = illiquidCardsCount,
                 displayCurrency = prefs.currency,
+                valuationBasis = prefs.valuationBasis,
                 hasConvertedPrices = anyConverted,
                 lastPriceSyncAt = prefs.lastPriceSyncAt.takeIf { it > 0L }
             )
@@ -210,32 +267,23 @@ class CollectionRepository(
         deckDao.ensureGeneralDeckExists()
     }
 
-    /**
-     * Lightweight membership projection for [CardDetailScreen]: avoids recomputing catalog-wide
-     * valuations when inspecting a single card.
-     */
     fun observeDeckMembershipsForCard(
         cardId: String,
         baseCardName: String
     ): Flow<List<DeckMembershipForCard>> =
-        combine(
-            deckDao.observeAllDecks(),
-            deckDao.observeAllDeckCards()
-        ) { decks, allLinks ->
-            val linksByDeck = allLinks.groupBy { it.deckId }
-            decks
-                .filter { !it.isGeneral }
-                .map { entity ->
-                    val links = linksByDeck[entity.id].orEmpty()
+        deckDao.observeDeckMembershipsForCard(cardId, baseCardName)
+            .map { rows ->
+                rows.map { row ->
                     DeckMembershipForCard(
-                        deck = entity.toDomain(),
-                        totalCardsCount = links.size,
-                        containsExactCard = links.any { it.cardId == cardId },
-                        containsSameBaseName = baseCardName.isNotEmpty() &&
-                            links.any { it.cardCleanName == baseCardName }
+                        deck = row.deck.toDomain(),
+                        totalCardsCount = row.totalCardsCount,
+                        containsExactCard = row.exactCardQuantity > 0,
+                        containsSameBaseName = row.containsSameBaseName,
+                        exactCardQuantity = row.exactCardQuantity
                     )
                 }
-        }.flowOn(Dispatchers.Default)
+            }
+            .flowOn(Dispatchers.Default)
 
     fun observeDecksWithStats(
         cardsFlow: Flow<List<CardWithCollection>> = observeAllCardsWithCollection()
@@ -249,6 +297,12 @@ class CollectionRepository(
             val cardById = allCards.associateBy { it.card.id }
             val deckCardsByDeck = allDeckCards.groupBy { it.deckId }
 
+            // Compute shared card usage across other specialized decks (card.baseCardName -> set of deckIds)
+            val decksContainingBaseName = HashMap<String, HashSet<String>>()
+            for (link in allDeckCards) {
+                decksContainingBaseName.getOrPut(link.cardCleanName) { HashSet() }.add(link.deckId)
+            }
+
             val resolvedDecks = if (deckEntities.any { it.isGeneral }) {
                 deckEntities
             } else {
@@ -256,12 +310,13 @@ class CollectionRepository(
                 listOf(
                     DeckEntity(
                         id = DeckEntity.GENERAL_DECK_ID,
-                        name = "Deck Général (Toutes les cartes)",
-                        description = "Vue complète de toutes les cartes et exclusives disponibles.",
+                        name = DeckEntity.GENERAL_DECK_NAME,
+                        description = DeckEntity.GENERAL_DECK_DESCRIPTION,
                         isGeneral = true,
                         uniqueByCardName = false,
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        deckFormat = DeckFormat.CONSTRUCTED.id
                     )
                 ) + deckEntities
             }
@@ -269,11 +324,12 @@ class CollectionRepository(
             resolvedDecks.map { entity ->
                 val domainDeck = entity.toDomain()
                 if (entity.isGeneral) {
-                    val owned = allCards.filter { it.totalQuantity > 0 }
+                    var ownedUniqueCount = 0
                     var totalVal = 0.0
                     var converted = false
                     for (item in allCards) {
                         val v = if (item.totalQuantity > 0) {
+                            ownedUniqueCount++
                             val ownedVal = item.primaryOwnedValuation
                             if (ownedVal.totalValueInDisplayCurrency != null) {
                                 converted = converted || ownedVal.isConvertedFromUsd
@@ -286,48 +342,79 @@ class CollectionRepository(
                             }
                             unitVal.unitPriceInDisplayCurrency
                         }
-                        if (v != null) {
-                            totalVal += v
-                        }
+                        if (v != null) totalVal += v
                     }
                     DeckWithStats(
                         deck = domainDeck,
                         cards = allCards,
                         totalCardsCount = allCards.size,
-                        ownedUniqueCount = owned.size,
+                        ownedUniqueCount = ownedUniqueCount,
                         estimatedTotalValue = totalVal,
                         missingEstimatedCost = 0.0,
                         displayCurrency = prefs.currency,
                         hasConvertedPrices = converted
                     )
                 } else {
-                    val deckCards = deckCardsByDeck[entity.id].orEmpty()
-                        .mapNotNull { link -> cardById[link.cardId] }
+                    val links = deckCardsByDeck[entity.id].orEmpty()
+                    val entries = ArrayList<DeckCardEntry>(links.size)
+                    val orderedCards = ArrayList<CardWithCollection>(links.size)
+                    val sharedMap = HashMap<String, Int>()
+                    var totalCopiesCount = 0
+                    var ownedUniqueCount = 0
+                    var ownedNeededUnits = 0
                     var totalVal = 0.0
                     var missingCost = 0.0
-                    var ownedCount = 0
                     var converted = false
-                    for (item in deckCards) {
-                        if (item.totalQuantity > 0) ownedCount++
+
+                    for (link in links) {
+                        val item = cardById[link.cardId] ?: continue
+                        val qty = link.quantity.coerceAtLeast(1)
+                        val zone = DeckZone.fromId(link.zone)
+                        entries.add(DeckCardEntry(item = item, quantity = qty, zone = zone))
+                        orderedCards.add(item)
+                        totalCopiesCount += qty
+
+                        val ownedQty = item.totalQuantity.coerceAtLeast(0)
+                        if (ownedQty > 0) ownedUniqueCount++
+                        val covered = ownedQty.coerceAtMost(qty)
+                        ownedNeededUnits += covered
+                        val missingCopies = (qty - covered).coerceAtLeast(0)
+
+                        val otherDecks = decksContainingBaseName[item.card.baseCardName]?.count { it != entity.id } ?: 0
+                        if (otherDecks > 0) {
+                            sharedMap[item.card.id] = otherDecks
+                        }
+
                         val unit = item.catalogUnitPrice
                         val amount = unit.unitPriceInDisplayCurrency
                         if (amount != null) {
-                            totalVal += amount
-                            if (item.totalQuantity == 0) {
-                                missingCost += amount
+                            totalVal += amount * qty
+                            if (missingCopies > 0) {
+                                missingCost += amount * missingCopies
                             }
                             converted = converted || unit.isConvertedFromUsd
                         }
                     }
+
+                    val analytics = DeckAnalyticsCalculator.computeDeckAnalyticsForEntries(
+                        entries = entries,
+                        ownedNeededUnits = ownedNeededUnits,
+                        deckFormat = domainDeck.deckFormat
+                    )
+
                     DeckWithStats(
                         deck = domainDeck,
-                        cards = deckCards,
-                        totalCardsCount = deckCards.size,
-                        ownedUniqueCount = ownedCount,
+                        cards = orderedCards,
+                        totalCardsCount = totalCopiesCount,
+                        ownedUniqueCount = ownedUniqueCount,
                         estimatedTotalValue = totalVal,
                         missingEstimatedCost = missingCost,
                         displayCurrency = prefs.currency,
-                        hasConvertedPrices = converted
+                        hasConvertedPrices = converted,
+                        entries = entries,
+                        ownedNeededUnits = ownedNeededUnits,
+                        sharedAcrossOtherDecksCount = sharedMap,
+                        analytics = analytics
                     )
                 }
             }
@@ -344,7 +431,8 @@ class CollectionRepository(
     suspend fun createSpecializedDeck(
         name: String,
         description: String = "",
-        uniqueByCardName: Boolean = false
+        uniqueByCardName: Boolean = false,
+        deckFormat: DeckFormat = DeckFormat.SINGLETON
     ): String = withContext(Dispatchers.IO) {
         deckDao.ensureGeneralDeckExists()
         val now = System.currentTimeMillis()
@@ -358,7 +446,8 @@ class CollectionRepository(
                 isGeneral = false,
                 uniqueByCardName = uniqueByCardName,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                deckFormat = deckFormat.id
             )
         )
         id
@@ -368,7 +457,8 @@ class CollectionRepository(
         deckId: String,
         newName: String,
         newDescription: String,
-        uniqueByCardName: Boolean
+        uniqueByCardName: Boolean,
+        deckFormat: DeckFormat? = null
     ) = withContext(Dispatchers.IO) {
         val existing = deckDao.getDeckById(deckId) ?: return@withContext
         if (existing.isGeneral) return@withContext
@@ -377,6 +467,7 @@ class CollectionRepository(
                 name = newName.trim().take(MAX_DECK_NAME_LEN).ifEmpty { existing.name },
                 description = newDescription.trim().take(MAX_DECK_DESC_LEN),
                 uniqueByCardName = uniqueByCardName,
+                deckFormat = (deckFormat ?: DeckFormat.fromId(existing.deckFormat)).id,
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -386,14 +477,47 @@ class CollectionRepository(
         deckDao.deleteSpecializedDeck(deckId)
     }
 
-    suspend fun addCardToSpecializedDeck(deckId: String, card: RiftCard): DeckAddResult =
-        withContext(Dispatchers.IO) {
-            deckDao.addCardToSpecializedDeck(
-                deckId = deckId,
-                cardId = card.id,
-                cleanName = card.baseCardName
-            )
-        }
+    suspend fun addCardToSpecializedDeck(
+        deckId: String,
+        card: RiftCard,
+        zone: DeckZone = DeckZone.inferForCard(card),
+        quantityDelta: Int = 1
+    ): DeckAddResult = withContext(Dispatchers.IO) {
+        deckDao.addCardToSpecializedDeck(
+            deckId = deckId,
+            cardId = card.id,
+            cleanName = card.baseCardName,
+            zone = zone.id,
+            quantityDelta = quantityDelta
+        )
+    }
+
+    suspend fun setDeckCardQuantityOrZone(
+        deckId: String,
+        cardId: String,
+        quantity: Int? = null,
+        zone: DeckZone? = null
+    ) = withContext(Dispatchers.IO) {
+        deckDao.setDeckCardQuantityOrZone(
+            deckId = deckId,
+            cardId = cardId,
+            quantity = quantity,
+            zone = zone
+        )
+    }
+
+    suspend fun switchCardVariantInDeck(
+        deckId: String,
+        oldCardId: String,
+        newCard: RiftCard
+    ): Boolean = withContext(Dispatchers.IO) {
+        deckDao.switchCardVariantInDeck(
+            deckId = deckId,
+            oldCardId = oldCardId,
+            newCardId = newCard.id,
+            newCleanName = newCard.baseCardName
+        )
+    }
 
     suspend fun removeCardFromSpecializedDeck(deckId: String, cardId: String) =
         withContext(Dispatchers.IO) {
@@ -418,111 +542,10 @@ class CollectionRepository(
             val payload = catalogDataSource.fetchCatalog(onProgress)
             transactionRunner {
                 catalogDao.replaceSetsAndUpsertCards(payload.sets, payload.cards)
-                reconcileLegacyTcgcsvEntries(payload.sets, payload.cards)
+                legacyReconciler.reconcile(payload.sets, payload.cards)
             }
             prefsRepo.setLastCatalogSyncAt(System.currentTimeMillis())
             SyncReport(setsCount = payload.sets.size, cardsCount = payload.cards.size)
-        }
-    }
-
-    /**
-     * When Riftcodex starts indexing an expansion that was previously imported via TCGCSV
-     * (`tcgcsv_*` / `tcgcsv_set_*`), migrates owned copies, deck memberships, and prices to the
-     * official Riftcodex card UUID and deletes obsolete placeholder entries.
-     */
-    private suspend fun reconcileLegacyTcgcsvEntries(
-        incomingSets: List<CardSetEntity>,
-        incomingCards: List<CardEntity>
-    ) {
-        val officialCards = incomingCards.filterNot { it.id.startsWith("tcgcsv_") }
-        val officialSets = incomingSets.filterNot { it.id.startsWith("tcgcsv_set_") }
-        if (officialCards.isEmpty() && officialSets.isEmpty()) return
-
-        val officialByTcgId = officialCards
-            .mapNotNull { c -> c.tcgplayerId?.takeIf { it.isNotBlank() }?.let { it to c } }
-            .toMap()
-        val officialBySetAndNum = officialCards
-            .groupBy { it.setId.uppercase() to it.collectorNumber }
-
-        val legacyCards = catalogDao.getCardsWithPrefix("tcgcsv_")
-        val now = System.currentTimeMillis()
-        for (legacy in legacyCards) {
-            val replacement = legacy.tcgplayerId?.let { officialByTcgId[it] }
-                ?: officialBySetAndNum[legacy.setId.uppercase() to legacy.collectorNumber]?.firstOrNull { candidate ->
-                    candidate.isAlternateArt == legacy.isAlternateArt &&
-                        candidate.isSignature == legacy.isSignature &&
-                        candidate.isOvernumbered == legacy.isOvernumbered
-                }
-                ?: continue
-
-            if (replacement.id == legacy.id) continue
-
-            // Migrate owned copies (summing quantities if a copy already exists on replacement)
-            val legacyOwned = collectionDao.getOwnedForCard(legacy.id)
-            for (owned in legacyOwned) {
-                val existingTarget = collectionDao.getExactCopy(
-                    replacement.id,
-                    owned.printing,
-                    owned.condition,
-                    owned.language
-                )
-                val mergedQty = ((existingTarget?.quantity ?: 0) + owned.quantity).coerceAtMost(MAX_QUANTITY)
-                collectionDao.upsertOwned(
-                    owned.copy(
-                        cardId = replacement.id,
-                        quantity = mergedQty,
-                        purchasePrice = existingTarget?.purchasePrice ?: owned.purchasePrice,
-                        purchaseCurrency = existingTarget?.purchaseCurrency ?: owned.purchaseCurrency,
-                        updatedAt = maxOf(existingTarget?.updatedAt ?: 0L, owned.updatedAt)
-                    )
-                )
-            }
-            if (legacyOwned.isNotEmpty()) {
-                collectionDao.deleteOwnedForCard(legacy.id)
-            }
-
-            // Migrate specialized deck links
-            val legacyLinks = deckDao.getDeckLinksForCard(legacy.id)
-            if (legacyLinks.isNotEmpty()) {
-                val replacementBaseName = replacement.toDomain().baseCardName
-                val migratedLinks = legacyLinks.map { link ->
-                    link.copy(
-                        cardId = replacement.id,
-                        cardCleanName = replacementBaseName,
-                        addedAt = link.addedAt.coerceAtLeast(now)
-                    )
-                }
-                deckDao.insertDeckCardsIgnore(migratedLinks)
-                deckDao.deleteLinksForCard(legacy.id)
-            }
-
-            // Migrate prices if replacement lacks them
-            val legacyPrices = priceDao.getPricesForCard(legacy.id)
-            if (legacyPrices.isNotEmpty()) {
-                val targetPrices = priceDao.getPricesForCard(replacement.id)
-                    .map { it.source to it.printing }
-                    .toSet()
-                val toMigrate = legacyPrices
-                    .filter { (it.source to it.printing) !in targetPrices }
-                    .map { it.copy(cardId = replacement.id) }
-                if (toMigrate.isNotEmpty()) {
-                    priceDao.upsertPrices(toMigrate)
-                }
-                priceDao.deletePricesForCard(legacy.id)
-            }
-
-            catalogDao.deleteCardById(legacy.id)
-        }
-
-        val officialSetAbbrs = officialSets.map { it.setId.uppercase() }.toSet()
-        val officialGroupIds = officialSets.mapNotNull { it.tcgplayerGroupId }.toSet()
-        val legacySets = catalogDao.getSetsWithPrefix("tcgcsv_set_")
-        for (legacySet in legacySets) {
-            val superseded = legacySet.setId.uppercase() in officialSetAbbrs ||
-                (legacySet.tcgplayerGroupId != null && legacySet.tcgplayerGroupId in officialGroupIds)
-            if (superseded) {
-                catalogDao.deleteSetById(legacySet.id)
-            }
         }
     }
 
@@ -573,13 +596,19 @@ class CollectionRepository(
                 fxDeferred.await() to pricesDeferred.await()
             }
 
-            fxRate?.let { prefsRepo.setEurPerUsdRate(it) }
+            fxRate?.let { prefsRepo.setAutoEurPerUsdRateIfAllowed(it) }
 
-            if (priceEntities.isNotEmpty()) {
+            val triggeredAlerts = if (priceEntities.isNotEmpty()) {
                 priceDao.upsertPrices(priceEntities)
                 prefsRepo.setLastPriceSyncAt(now)
+                historyRecorder.recordPricesAndSnapshot(priceEntities, now)
+            } else {
+                emptyList()
             }
-            SyncReport(pricesCount = priceEntities.size)
+            SyncReport(
+                pricesCount = priceEntities.size,
+                triggeredAlerts = triggeredAlerts
+            )
         }
     }
 
@@ -589,7 +618,7 @@ class CollectionRepository(
 
         val now = System.currentTimeMillis()
         val entities = CustomProxyPriceMapper.parsePayload(
-            rawJson = rawJson.stripJsonBom(),
+            rawJson = rawJson.trimStart('\uFEFF', ' ', '\t', '\r', '\n'),
             cards = cards,
             sourceId = CustomProxyPriceMapper.CDP_SNAPSHOT_SOURCE_ID,
             json = json,
@@ -598,53 +627,18 @@ class CollectionRepository(
         if (entities.isNotEmpty()) {
             priceDao.upsertPrices(entities)
             prefsRepo.setLastPriceSyncAt(now)
+            historyRecorder.recordPricesAndSnapshot(entities, now)
         }
         entities.size
     }
 
     suspend fun exportDeckAsText(deckId: String): String = withContext(Dispatchers.IO) {
-        val deck = deckDao.getDeckById(deckId) ?: return@withContext ""
-        val cardsById = catalogDao.getAllCards().associateBy { it.id }
-        val entries = if (deck.isGeneral) {
-            collectionDao.getAllOwned()
-                .groupBy { it.cardId }
-                .mapNotNull { (cardId, copies) ->
-                    val card = cardsById[cardId]?.toDomain() ?: return@mapNotNull null
-                    copies.sumOf { it.quantity } to card
-                }
-        } else {
-            deckDao.getDeckCards(deckId)
-                .mapNotNull { link ->
-                    val card = cardsById[link.cardId]?.toDomain() ?: return@mapNotNull null
-                    1 to card
-                }
-        }
-        DeckTextCodec.export(deck.name, entries)
+        backupManager.exportDeckAsText(deckId)
     }
 
     suspend fun importDeckFromText(deckId: String, rawText: String): DeckTextImportReport =
         withContext(Dispatchers.IO) {
-            val deck = deckDao.getDeckById(deckId)
-                ?: return@withContext DeckTextImportReport(0, 0, emptyList())
-            if (deck.isGeneral) {
-                return@withContext DeckTextImportReport(0, 0, emptyList())
-            }
-
-            val allCards = catalogDao.getAllCards().map { it.toDomain() }
-            val parsed = DeckTextCodec.parse(rawText, allCards)
-
-            val entries = parsed.resolvedCards.map { card -> card.id to card.baseCardName }
-            val (added, blocked) = deckDao.addCardsBatchToSpecializedDeck(
-                deckId = deckId,
-                entries = entries
-            )
-
-            DeckTextImportReport(
-                addedCount = added,
-                blockedDuplicateCount = blocked,
-                unmatchedLines = parsed.unmatchedLines,
-                truncatedLinesCount = parsed.truncatedLinesCount
-            )
+            backupManager.importDeckFromText(deckId, rawText)
         }
 
     suspend fun getExactOwnedCopy(
@@ -680,6 +674,31 @@ class CollectionRepository(
         before
     }
 
+    suspend fun adjustOwnedBatch(
+        cardIds: Collection<String>,
+        printing: CardPrinting = CardPrinting.NORMAL,
+        condition: CardCondition = CardCondition.NM,
+        language: CardLanguage? = null,
+        delta: Int
+    ) = withContext(Dispatchers.IO) {
+        if (cardIds.isEmpty() || delta == 0) return@withContext
+        val prefs = prefsRepo.current()
+        val lang = language ?: prefs.defaultCardLanguage
+        transactionRunner {
+            for (cid in cardIds) {
+                val before = collectionDao.getExactCopy(cid, printing.name, condition.code, lang.code)?.toDomain()
+                collectionDao.adjustQuantity(
+                    cardId = cid,
+                    printing = printing.name,
+                    condition = condition.code,
+                    language = lang.code,
+                    delta = delta,
+                    purchaseCurrency = before?.purchaseCurrency ?: prefs.currency.code
+                )
+            }
+        }
+    }
+
     suspend fun setOwnedCopy(
         cardId: String,
         printing: CardPrinting,
@@ -703,125 +722,172 @@ class CollectionRepository(
         )
     }
 
-    suspend fun exportCollectionJson(): String = withContext(Dispatchers.IO) {
-        val owned = collectionDao.getAllOwned()
-        val cardsById = catalogDao.getAllCards().associateBy { it.id }
-        val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
-        val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
+    fun observePriceHistoryForCard(cardId: String): Flow<List<PriceHistoryPoint>> =
+        priceHistoryDao?.observeHistoryForCard(cardId)
+            ?.map { list -> list.map { it.toDomain() } }
+            ?.flowOn(Dispatchers.Default)
+            ?: flowOf(emptyList())
 
-        val backup = CollectionBackupDto(
-            formatVersion = 2,
-            exportedAt = System.currentTimeMillis(),
-            items = owned.map { entity ->
-                CollectionBackupItemDto(
-                    cardId = entity.cardId,
-                    riftboundId = cardsById[entity.cardId]?.riftboundId.orEmpty(),
-                    printing = entity.printing,
-                    condition = entity.condition,
-                    language = entity.language,
-                    quantity = entity.quantity,
-                    purchasePrice = entity.purchasePrice,
-                    purchaseCurrency = entity.purchaseCurrency
-                )
-            },
-            decks = specializedDecks.map { deck ->
-                val links = deckLinksByDeck[deck.id].orEmpty()
-                DeckBackupDto(
-                    id = deck.id,
-                    name = deck.name,
-                    description = deck.description,
-                    uniqueByCardName = deck.uniqueByCardName,
-                    cardIds = links.map { it.cardId },
-                    riftboundIds = links.map { cardsById[it.cardId]?.riftboundId.orEmpty() }
-                )
-            }
+    fun observePortfolioSnapshots(): Flow<List<PortfolioSnapshotPoint>> =
+        priceHistoryDao?.observePortfolioSnapshots()
+            ?.map { list -> list.map { it.toDomain() } }
+            ?.flowOn(Dispatchers.Default)
+            ?: flowOf(emptyList())
+
+    fun observeAllWatchlistAlerts(): Flow<List<WatchlistAlert>> =
+        priceHistoryDao?.observeAllWatchlistAlerts()
+            ?.map { list -> list.map { it.toDomain() } }
+            ?.flowOn(Dispatchers.Default)
+            ?: emptyFlow()
+
+    fun observeWatchlistForCard(cardId: String): Flow<List<WatchlistAlert>> =
+        priceHistoryDao?.observeWatchlistForCard(cardId)
+            ?.map { list -> list.map { it.toDomain() } }
+            ?.flowOn(Dispatchers.Default)
+            ?: flowOf(emptyList())
+
+    suspend fun upsertWatchlistAlert(
+        cardId: String,
+        printing: CardPrinting,
+        targetPrice: Double,
+        currency: CurrencyPreference,
+        direction: WatchlistDirection,
+        enabled: Boolean = true
+    ) = withContext(Dispatchers.IO) {
+        val dao = priceHistoryDao ?: return@withContext
+        val sanitized = targetPrice.takeIf { it.isFinite() && it in 0.0..MAX_PRICE } ?: return@withContext
+        dao.upsertWatchlistAlert(
+            WatchlistAlertEntity(
+                cardId = cardId,
+                printing = printing.name,
+                targetPrice = sanitized,
+                currency = currency.code,
+                direction = direction.id,
+                enabled = enabled,
+                lastTriggeredAt = null
+            )
         )
-        json.encodeToString(backup)
+    }
+
+    suspend fun deleteWatchlistAlert(
+        cardId: String,
+        printing: CardPrinting,
+        direction: WatchlistDirection
+    ) = withContext(Dispatchers.IO) {
+        priceHistoryDao?.deleteWatchlistAlert(cardId, printing.name, direction.id)
+    }
+
+    fun observePriceMovers(
+        cardsFlow: Flow<List<CardWithCollection>>,
+        sinceDays: Long = 7L,
+        limit: Int = 5
+    ): Flow<List<PriceMoverEntry>> {
+        val dao = priceHistoryDao ?: return flowOf(emptyList())
+        val sinceEpoch = System.currentTimeMillis() / PriceHistoryRecorder.MILLIS_PER_DAY - sinceDays
+        val priceRelevantCardsFlow = cardsFlow.distinctUntilChanged { old, new ->
+            old.size == new.size && old.indices.all { idx ->
+                val a = old[idx]
+                val b = new[idx]
+                a.card.id == b.card.id &&
+                    a.catalogUnitPrice.unitPriceInDisplayCurrency == b.catalogUnitPrice.unitPriceInDisplayCurrency &&
+                    a.card.defaultPrinting == b.card.defaultPrinting &&
+                    a.card.imageUrl == b.card.imageUrl
+            }
+        }
+        return combine(
+            priceRelevantCardsFlow,
+            dao.observeHistorySince(sinceEpoch),
+            prefsRepo.preferences
+        ) { cards, history, prefs ->
+            val currentDay = System.currentTimeMillis() / PriceHistoryRecorder.MILLIS_PER_DAY
+            computePriceMoversFromHistory(
+                cards = cards,
+                history = history,
+                prefs = prefs,
+                nowDay = currentDay,
+                limit = limit
+            )
+        }.flowOn(Dispatchers.Default)
+    }
+
+    suspend fun computePriceMovers(
+        cards: List<CardWithCollection>,
+        sinceDays: Long = 7L,
+        limit: Int = 5
+    ): List<PriceMoverEntry> = withContext(Dispatchers.Default) {
+        val dao = priceHistoryDao ?: return@withContext emptyList()
+        if (cards.isEmpty()) return@withContext emptyList()
+        val prefs = prefsRepo.current()
+        val nowDay = System.currentTimeMillis() / PriceHistoryRecorder.MILLIS_PER_DAY
+        val history = dao.getHistorySince(nowDay - sinceDays)
+        computePriceMoversFromHistory(
+            cards = cards,
+            history = history,
+            prefs = prefs,
+            nowDay = nowDay,
+            limit = limit
+        )
+    }
+
+    private fun computePriceMoversFromHistory(
+        cards: List<CardWithCollection>,
+        history: List<com.riftbound.vault.data.local.entity.PriceHistoryEntity>,
+        prefs: UserPreferences,
+        nowDay: Long,
+        limit: Int
+    ): List<PriceMoverEntry> {
+        if (cards.isEmpty() || history.isEmpty()) return emptyList()
+
+        val cardsById = cards.associateBy { it.card.id }
+        val byCard = history.groupBy { it.cardId }
+        val movers = ArrayList<PriceMoverEntry>()
+
+        for ((cardId, points) in byCard) {
+            val item = cardsById[cardId] ?: continue
+            val current = item.catalogUnitPrice.unitPriceInDisplayCurrency ?: continue
+            val targetPrinting = (item.catalogUnitPrice.matchedPrinting ?: item.card.defaultPrinting).name
+            val earliestPoint = points
+                .filter {
+                    it.dayEpoch < nowDay &&
+                        it.printing == targetPrinting &&
+                        (it.marketPrice ?: it.lowPrice) != null
+                }
+                .minByOrNull { it.dayEpoch }
+                ?: continue
+            val rawPrev = when (prefs.valuationBasis) {
+                ValuationBasis.LOW -> earliestPoint.lowPrice ?: earliestPoint.marketPrice
+                else -> earliestPoint.marketPrice ?: earliestPoint.lowPrice
+            } ?: continue
+            val (prevDisplay, _) = PriceValuationCalculator.convertAmount(
+                amount = rawPrev,
+                fromCurrency = earliestPoint.currency,
+                targetCurrency = prefs.currency,
+                eurPerUsdRate = prefs.eurPerUsdRate
+            )
+            if (prevDisplay <= 0.05) continue
+            val delta = current - prevDisplay
+            val pct = (delta / prevDisplay) * 100.0
+            if (kotlin.math.abs(pct) < 2.0) continue
+            movers.add(
+                PriceMoverEntry(
+                    item = item,
+                    previousPriceDisplay = prevDisplay,
+                    currentPriceDisplay = current,
+                    deltaDisplay = delta,
+                    deltaPercent = pct
+                )
+            )
+        }
+        return movers.sortedByDescending { kotlin.math.abs(it.deltaPercent) }.take(limit)
+    }
+
+    suspend fun exportCollectionJson(): String = withContext(Dispatchers.IO) {
+        backupManager.exportCollectionJson()
     }
 
     suspend fun importCollectionJson(rawJson: String, replaceExisting: Boolean = false): Int =
         withContext(Dispatchers.IO) {
-            deckDao.ensureGeneralDeckExists()
-            val backup = json.decodeFromString<CollectionBackupDto>(rawJson.stripJsonBom())
-            val allCards = catalogDao.getAllCards()
-            if (replaceExisting && allCards.isEmpty()) {
-                throw IllegalStateException("Synchronisez d'abord le catalogue avant un import en mode remplacement.")
-            }
-
-            val byId = allCards.associateBy { it.id }
-            val byRiftboundId = allCards.associateBy { it.riftboundId.uppercase() }
-
-            val now = System.currentTimeMillis()
-            val validEntities = backup.items.mapNotNull { item ->
-                val resolvedCard = byId[item.cardId]
-                    ?: item.riftboundId.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
-                    ?: return@mapNotNull null
-
-                if (item.quantity !in 1..MAX_QUANTITY) return@mapNotNull null
-                val sanitizedPrice = item.purchasePrice?.takeIf { it.isFinite() && it in 0.0..MAX_PRICE }
-                val currency = item.purchaseCurrency.trim().uppercase().takeIf { it in SUPPORTED_CURRENCIES } ?: "EUR"
-
-                OwnedCardEntity(
-                    cardId = resolvedCard.id,
-                    printing = CardPrinting.fromString(item.printing).name,
-                    condition = CardCondition.fromCode(item.condition).code,
-                    language = CardLanguage.fromCode(item.language).code,
-                    quantity = item.quantity,
-                    purchasePrice = sanitizedPrice,
-                    updatedAt = now,
-                    purchaseCurrency = currency
-                )
-            }
-
-            if (replaceExisting && backup.items.isNotEmpty() && validEntities.isEmpty()) {
-                throw IllegalArgumentException("Aucune carte du fichier n'a pu être reconnue dans le catalogue actuel.")
-            }
-
-            val preparedDecks = backup.decks.map { deckDto ->
-                val rawId = deckDto.id.trim()
-                val deckId = rawId.takeIf {
-                    it != DeckEntity.GENERAL_DECK_ID && SAFE_DECK_ID_REGEX.matches(it)
-                } ?: UUID.randomUUID().toString()
-                val deckEntity = DeckEntity(
-                    id = deckId,
-                    name = deckDto.name.trim().take(MAX_DECK_NAME_LEN).ifBlank { "Deck importé" },
-                    description = deckDto.description.trim().take(MAX_DECK_DESC_LEN),
-                    isGeneral = false,
-                    uniqueByCardName = deckDto.uniqueByCardName,
-                    createdAt = now,
-                    updatedAt = now
-                )
-                val entries = deckDto.cardIds.mapIndexedNotNull { idx, cid ->
-                    val fallbackRid = deckDto.riftboundIds.getOrNull(idx).orEmpty()
-                    val resolved = byId[cid]
-                        ?: fallbackRid.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
-                        ?: return@mapIndexedNotNull null
-                    resolved.id to resolved.toDomain().baseCardName
-                }
-                deckEntity to entries
-            }
-
-            transactionRunner {
-                if (replaceExisting) {
-                    collectionDao.clearAllOwned()
-                    deckDao.clearAllSpecializedDecks()
-                }
-                if (validEntities.isNotEmpty()) {
-                    collectionDao.upsertOwnedAll(validEntities)
-                }
-                preparedDecks.forEach { (deckEntity, entries) ->
-                    deckDao.upsertDeck(deckEntity)
-                    if (entries.isNotEmpty()) {
-                        deckDao.addCardsBatchToSpecializedDeck(
-                            deckId = deckEntity.id,
-                            entries = entries,
-                            nowMs = now
-                        )
-                    }
-                }
-            }
-
-            validEntities.size
+            backupManager.importCollectionJson(rawJson, replaceExisting)
         }
 
     suspend fun getOwnedImageUrls(): List<String> = withContext(Dispatchers.IO) {
@@ -836,6 +902,18 @@ class CollectionRepository(
         prefsRepo.setDefaultCardLanguage(language)
     }
 
+    suspend fun updateValuationBasis(basis: ValuationBasis) {
+        prefsRepo.setValuationBasis(basis)
+    }
+
+    suspend fun updateEurPerUsdRate(rate: Double, manualOverride: Boolean) {
+        prefsRepo.setEurPerUsdRate(rate, manualOverride = manualOverride)
+    }
+
+    suspend fun clearManualFxOverride() {
+        prefsRepo.clearManualFxOverride()
+    }
+
     suspend fun updatePriceSourceConfig(
         mode: PriceSourceMode,
         proxyUrl: String,
@@ -844,16 +922,13 @@ class CollectionRepository(
         prefsRepo.setPriceSourceConfig(mode, proxyUrl, apiKey)
     }
 
-    private fun String.stripJsonBom(): String =
-        trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-
     companion object {
         const val PRICE_TTL_MS = 24L * 60L * 60L * 1000L
         const val MAX_QUANTITY = 99_999
         const val MAX_PRICE = 1_000_000.0
         const val MAX_DECK_NAME_LEN = 80
         const val MAX_DECK_DESC_LEN = 500
-        private val SUPPORTED_CURRENCIES = setOf("EUR", "USD")
-        private val SAFE_DECK_ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
+        internal val SUPPORTED_CURRENCIES = setOf("EUR", "USD")
+        internal val SAFE_DECK_ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
     }
 }

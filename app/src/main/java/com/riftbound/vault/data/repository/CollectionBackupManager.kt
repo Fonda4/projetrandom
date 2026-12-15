@@ -1,0 +1,232 @@
+package com.riftbound.vault.data.repository
+
+import com.riftbound.vault.data.local.dao.CatalogDao
+import com.riftbound.vault.data.local.dao.CollectionDao
+import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.OwnedCardEntity
+import com.riftbound.vault.data.local.toDomain
+import com.riftbound.vault.domain.model.CardCondition
+import com.riftbound.vault.domain.model.CardLanguage
+import com.riftbound.vault.domain.model.CardPrinting
+import com.riftbound.vault.domain.model.DeckFormat
+import com.riftbound.vault.domain.model.DeckTextCodec
+import com.riftbound.vault.domain.model.DeckZone
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+internal class CollectionBackupManager(
+    private val catalogDao: CatalogDao,
+    private val collectionDao: CollectionDao,
+    private val deckDao: DeckDao,
+    private val json: Json,
+    private val transactionRunner: suspend (suspend () -> Unit) -> Unit
+) {
+    suspend fun exportCollectionJson(): String {
+        val owned = collectionDao.getAllOwned()
+        val cardsById = catalogDao.getAllCards().associateBy { it.id }
+        val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
+        val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
+
+        val backup = CollectionBackupDto(
+            formatVersion = 2,
+            exportedAt = System.currentTimeMillis(),
+            items = owned.map { entity ->
+                CollectionBackupItemDto(
+                    cardId = entity.cardId,
+                    riftboundId = cardsById[entity.cardId]?.riftboundId.orEmpty(),
+                    printing = entity.printing,
+                    condition = entity.condition,
+                    language = entity.language,
+                    quantity = entity.quantity,
+                    purchasePrice = entity.purchasePrice,
+                    purchaseCurrency = entity.purchaseCurrency
+                )
+            },
+            decks = specializedDecks.map { deck ->
+                val links = deckLinksByDeck[deck.id].orEmpty()
+                DeckBackupDto(
+                    id = deck.id,
+                    name = deck.name,
+                    description = deck.description,
+                    uniqueByCardName = deck.uniqueByCardName,
+                    deckFormat = deck.deckFormat,
+                    cardIds = links.map { it.cardId },
+                    riftboundIds = links.map { cardsById[it.cardId]?.riftboundId.orEmpty() },
+                    entries = links.map { link ->
+                        DeckCardBackupDto(
+                            cardId = link.cardId,
+                            riftboundId = cardsById[link.cardId]?.riftboundId.orEmpty(),
+                            quantity = link.quantity,
+                            zone = link.zone
+                        )
+                    }
+                )
+            }
+        )
+        return json.encodeToString(backup)
+    }
+
+    suspend fun importCollectionJson(rawJson: String, replaceExisting: Boolean): Int {
+        deckDao.ensureGeneralDeckExists()
+        val backup = json.decodeFromString<CollectionBackupDto>(rawJson.stripJsonBom())
+        val allCards = catalogDao.getAllCards()
+        if (replaceExisting && allCards.isEmpty()) {
+            throw IllegalStateException("Synchronisez d'abord le catalogue avant un import en mode remplacement.")
+        }
+
+        val byId = allCards.associateBy { it.id }
+        val byRiftboundId = allCards.associateBy { it.riftboundId.uppercase() }
+        val now = System.currentTimeMillis()
+
+        val validEntities = backup.items.mapNotNull { item ->
+            val resolvedCard = byId[item.cardId]
+                ?: item.riftboundId.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                ?: return@mapNotNull null
+
+            if (item.quantity !in 1..CollectionRepository.MAX_QUANTITY) return@mapNotNull null
+            val sanitizedPrice = item.purchasePrice?.takeIf {
+                it.isFinite() && it in 0.0..CollectionRepository.MAX_PRICE
+            }
+            val currency = item.purchaseCurrency.trim().uppercase()
+                .takeIf { it in CollectionRepository.SUPPORTED_CURRENCIES } ?: "EUR"
+
+            OwnedCardEntity(
+                cardId = resolvedCard.id,
+                printing = CardPrinting.fromString(item.printing).name,
+                condition = CardCondition.fromCode(item.condition).code,
+                language = CardLanguage.fromCode(item.language).code,
+                quantity = item.quantity,
+                purchasePrice = sanitizedPrice,
+                updatedAt = now,
+                purchaseCurrency = currency
+            )
+        }
+
+        if (replaceExisting && backup.items.isNotEmpty() && validEntities.isEmpty()) {
+            throw IllegalArgumentException("Aucune carte du fichier n'a pu être reconnue dans le catalogue actuel.")
+        }
+
+        val preparedDecks = backup.decks.map { deckDto ->
+            val rawId = deckDto.id.trim()
+            val deckId = rawId.takeIf {
+                it != DeckEntity.GENERAL_DECK_ID && CollectionRepository.SAFE_DECK_ID_REGEX.matches(it)
+            } ?: UUID.randomUUID().toString()
+            val resolvedFormat = DeckFormat.fromId(deckDto.deckFormat)
+            val deckEntity = DeckEntity(
+                id = deckId,
+                name = deckDto.name.trim().take(CollectionRepository.MAX_DECK_NAME_LEN).ifBlank { "Deck importé" },
+                description = deckDto.description.trim().take(CollectionRepository.MAX_DECK_DESC_LEN),
+                isGeneral = false,
+                uniqueByCardName = deckDto.uniqueByCardName,
+                createdAt = now,
+                updatedAt = now,
+                deckFormat = resolvedFormat.id
+            )
+            val deckIdPairs = ArrayList<Pair<String, String>>()
+            val quantities = ArrayList<Int>()
+            val zones = ArrayList<String>()
+            if (deckDto.entries.isNotEmpty()) {
+                for (entryDto in deckDto.entries) {
+                    val resolved = byId[entryDto.cardId]
+                        ?: entryDto.riftboundId.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                        ?: continue
+                    val domain = resolved.toDomain()
+                    deckIdPairs.add(resolved.id to domain.baseCardName)
+                    quantities.add(entryDto.quantity.coerceIn(1, 99))
+                    zones.add(DeckZone.fromId(entryDto.zone).id)
+                }
+            } else {
+                deckDto.cardIds.forEachIndexed { idx, cid ->
+                    val fallbackRid = deckDto.riftboundIds.getOrNull(idx).orEmpty()
+                    val resolved = byId[cid]
+                        ?: fallbackRid.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                        ?: return@forEachIndexed
+                    val domain = resolved.toDomain()
+                    deckIdPairs.add(resolved.id to domain.baseCardName)
+                    quantities.add(1)
+                    zones.add(DeckZone.inferForCard(domain).id)
+                }
+            }
+            Triple(deckEntity, deckIdPairs, quantities to zones)
+        }
+
+        transactionRunner {
+            if (replaceExisting) {
+                collectionDao.clearAllOwned()
+                deckDao.clearAllSpecializedDecks()
+            }
+            if (validEntities.isNotEmpty()) {
+                collectionDao.upsertOwnedAll(validEntities)
+            }
+            preparedDecks.forEach { (deckEntity, deckIdPairs, qtyZones) ->
+                deckDao.upsertDeck(deckEntity)
+                if (deckIdPairs.isNotEmpty()) {
+                    deckDao.addCardsBatchToSpecializedDeck(
+                        deckId = deckEntity.id,
+                        entries = deckIdPairs,
+                        quantities = qtyZones.first,
+                        zones = qtyZones.second,
+                        nowMs = now
+                    )
+                }
+            }
+        }
+
+        return validEntities.size
+    }
+
+    suspend fun exportDeckAsText(deckId: String): String {
+        val deck = deckDao.getDeckById(deckId) ?: return ""
+        val cardsById = catalogDao.getAllCards().associateBy { it.id }
+        if (deck.isGeneral) {
+            val entries = collectionDao.getAllOwned()
+                .groupBy { it.cardId }
+                .mapNotNull { (cardId, copies) ->
+                    val card = cardsById[cardId]?.toDomain() ?: return@mapNotNull null
+                    copies.sumOf { it.quantity } to card
+                }
+            return DeckTextCodec.export(deck.name, entries)
+        }
+
+        val format = DeckFormat.fromId(deck.deckFormat)
+        val links = deckDao.getDeckCards(deckId)
+        val zonedCards = links.mapNotNull { link ->
+            val card = cardsById[link.cardId]?.toDomain() ?: return@mapNotNull null
+            Triple(DeckZone.fromId(link.zone), link.quantity, card)
+        }
+        return DeckTextCodec.exportZonedCards(deck.name, zonedCards, format)
+    }
+
+    suspend fun importDeckFromText(deckId: String, rawText: String): DeckTextImportReport {
+        val deck = deckDao.getDeckById(deckId)
+            ?: return DeckTextImportReport(0, 0, emptyList())
+        if (deck.isGeneral) {
+            return DeckTextImportReport(0, 0, emptyList())
+        }
+
+        val allCards = catalogDao.getAllCards().map { it.toDomain() }
+        val parsed = DeckTextCodec.parse(rawText, allCards)
+
+        val entries = parsed.entries.map { it.card.id to it.card.baseCardName }
+        val quantities = parsed.entries.map { it.quantity }
+        val zones = parsed.entries.map { it.zone.id }
+        val (added, blocked) = deckDao.addCardsBatchToSpecializedDeck(
+            deckId = deckId,
+            entries = entries,
+            quantities = quantities,
+            zones = zones
+        )
+
+        return DeckTextImportReport(
+            addedCount = added,
+            blockedDuplicateCount = blocked,
+            unmatchedLines = parsed.unmatchedLines,
+            truncatedLinesCount = parsed.truncatedLinesCount
+        )
+    }
+
+    private fun String.stripJsonBom(): String =
+        trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+}

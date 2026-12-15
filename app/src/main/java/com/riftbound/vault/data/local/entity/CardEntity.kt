@@ -7,10 +7,7 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "cards",
     indices = [
-        Index(value = ["setId"]),
         Index(value = ["tcgplayerId"]),
-        Index(value = ["name"]),
-        Index(value = ["collectorNumber"]),
         Index(value = ["setId", "collectorNumber", "name"])
     ]
 )

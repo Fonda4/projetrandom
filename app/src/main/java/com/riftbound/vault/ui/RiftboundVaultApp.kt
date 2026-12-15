@@ -3,6 +3,7 @@
 package com.riftbound.vault.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.BorderStroke
@@ -11,8 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,21 +46,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.navigation.toRoute
 import com.riftbound.vault.R
 import com.riftbound.vault.di.AppContainer
+import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.ui.components.FloatingHextechNavBar
 import com.riftbound.vault.ui.components.FloatingNavTab
 import com.riftbound.vault.ui.components.LocalAnimatedVisibilityScope
@@ -72,6 +77,7 @@ import com.riftbound.vault.ui.screens.SettingsScreen
 import com.riftbound.vault.ui.theme.HextechGlassSurface
 import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.theme.HextechNavy
+import com.riftbound.vault.ui.theme.RunicTeal
 import com.riftbound.vault.ui.viewmodel.CardDetailViewModel
 import com.riftbound.vault.ui.viewmodel.DecksViewModel
 import com.riftbound.vault.ui.viewmodel.MainViewModel
@@ -84,14 +90,15 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.merge
 
 private enum class TopLevelTab(
-    val route: String,
+    val route: AppRoute,
+    val routeKey: String,
     val title: String,
     @param:DrawableRes val iconRes: Int? = null
 ) {
-    COLLECTION("collection", "Classeur", R.drawable.ic_collections_bookmark),
-    DECKS("decks", "Decks", R.drawable.ic_layers),
-    CATALOG("catalog", "Catalogue", R.drawable.ic_catalog_grid),
-    SETTINGS("settings", "Paramètres", null)
+    COLLECTION(CollectionRoute, "collection", "Classeur", R.drawable.ic_collections_bookmark),
+    DECKS(DecksRoute, "decks", "Decks", R.drawable.ic_layers),
+    CATALOG(CatalogRoute, "catalog", "Catalogue", R.drawable.ic_catalog_grid),
+    SETTINGS(SettingsRoute, "settings", "Paramètres", null)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,7 +111,8 @@ fun RiftboundVaultApp(container: AppContainer) {
     val mainViewModel: MainViewModel = viewModel(
         factory = MainViewModel.Factory(
             repository = container.collectionRepository,
-            imagePrefetcher = container.imagePrefetcher
+            imagePrefetcher = container.imagePrefetcher,
+            networkMonitor = container.networkMonitor
         )
     )
     val decksViewModel: DecksViewModel = viewModel(
@@ -120,14 +128,16 @@ fun RiftboundVaultApp(container: AppContainer) {
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-    val currentTab = TopLevelTab.entries.firstOrNull { it.route == currentRoute }
+    val destination = navBackStackEntry?.destination
+    val currentTab = TopLevelTab.entries.firstOrNull { tab ->
+        destination?.hasRoute(tab.route::class) == true
+    } ?: if (destination == null) TopLevelTab.COLLECTION else null
 
     val floatingTabs = remember {
-        TopLevelTab.entries.map { FloatingNavTab(it.route, it.title, it.iconRes) }
+        TopLevelTab.entries.map { FloatingNavTab(it.routeKey, it.title, it.iconRes) }
     }
 
-    fun navigateToTab(route: String) {
+    fun navigateToTab(route: AppRoute) {
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -137,299 +147,365 @@ fun RiftboundVaultApp(container: AppContainer) {
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 600.dp
+    fun navigateToTabKey(routeKey: String) {
+        val target = TopLevelTab.entries.firstOrNull { it.routeKey == routeKey } ?: return
+        navigateToTab(target.route)
+    }
 
-        val navHostContent: @Composable (Modifier, Dp, Dp) -> Unit = { hostModifier, topPad, bottomPad ->
-            SharedTransitionLayout(modifier = hostModifier) {
-                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = TopLevelTab.COLLECTION.route,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        composable(TopLevelTab.COLLECTION.route) {
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val summary by mainViewModel.collectionSummary.collectAsStateWithLifecycle()
-                                val collectionCards by mainViewModel.collectionCards.collectAsStateWithLifecycle()
-                                val collectionFilter by mainViewModel.collectionFilter.collectAsStateWithLifecycle()
-                                val sets by mainViewModel.sets.collectAsStateWithLifecycle()
-                                val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
-                                val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
-                                val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
-                                val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
-                                val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val windowInfo = LocalWindowInfo.current
+    val useNavigationRail = with(density) { windowInfo.containerSize.width.toDp() } >= 600.dp
+    val showTabChrome = currentTab != null
 
-                                CollectionScreen(
-                                    summary = summary,
-                                    eurPerUsdRate = prefs.eurPerUsdRate,
-                                    cards = collectionCards,
-                                    filter = collectionFilter,
-                                    sets = sets,
-                                    domains = domains,
-                                    rarities = rarities,
-                                    cardTypes = cardTypes,
-                                    syncState = syncState,
-                                    onFilterChange = mainViewModel::updateCollectionFilter,
-                                    onCardClick = { cardId -> navController.navigate("card/$cardId") },
-                                    onIncrementCard = { card -> mainViewModel.adjustCardQuantity(card, +1) },
-                                    onDecrementCard = { card -> mainViewModel.adjustCardQuantity(card, -1) },
-                                    onRefreshPrices = { mainViewModel.syncPricesNow(force = true) },
-                                    onGoToCatalog = { navigateToTab(TopLevelTab.CATALOG.route) },
-                                    onDismissBanner = mainViewModel::clearBanner,
-                                    topContentPadding = topPad,
-                                    bottomContentPadding = bottomPad
-                                )
-                            }
-                        }
-
-                        composable(TopLevelTab.DECKS.route) {
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val decks by decksViewModel.decks.collectAsStateWithLifecycle()
-
-                                DecksScreen(
-                                    decks = decks,
-                                    onOpenDeck = { deckId -> navController.navigate("deck/$deckId") },
-                                    onCreateDeck = { name, desc, uniqueByName ->
-                                        decksViewModel.createDeck(name, desc, uniqueByName)
-                                    },
-                                    onRenameDeck = decksViewModel::renameDeck,
-                                    onDeleteDeck = decksViewModel::deleteDeck,
-                                    topContentPadding = topPad,
-                                    bottomContentPadding = bottomPad
-                                )
-                            }
-                        }
-
-                        composable(TopLevelTab.CATALOG.route) {
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val catalogCards by mainViewModel.catalogCards.collectAsStateWithLifecycle()
-                                val catalogFilter by mainViewModel.catalogFilter.collectAsStateWithLifecycle()
-                                val sets by mainViewModel.sets.collectAsStateWithLifecycle()
-                                val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
-                                val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
-                                val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
-                                val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
-
-                                CatalogScreen(
-                                    cards = catalogCards,
-                                    filter = catalogFilter,
-                                    sets = sets,
-                                    domains = domains,
-                                    rarities = rarities,
-                                    cardTypes = cardTypes,
-                                    syncState = syncState,
-                                    onFilterChange = mainViewModel::updateCatalogFilter,
-                                    onCardClick = { cardId -> navController.navigate("card/$cardId") },
-                                    onIncrementCard = { card -> mainViewModel.adjustCardQuantity(card, +1) },
-                                    onDecrementCard = { card -> mainViewModel.adjustCardQuantity(card, -1) },
-                                    onRetrySync = mainViewModel::syncCatalogNow,
-                                    onDismissBanner = mainViewModel::clearBanner,
-                                    topContentPadding = topPad,
-                                    bottomContentPadding = bottomPad
-                                )
-                            }
-                        }
-
-                        composable(TopLevelTab.SETTINGS.route) {
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
-                                val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
-
-                                SettingsScreen(
-                                    preferences = prefs,
-                                    syncState = syncState,
-                                    onSelectCurrency = mainViewModel::setCurrency,
-                                    onSelectDefaultLanguage = mainViewModel::setDefaultCardLanguage,
-                                    onSavePriceSource = mainViewModel::savePriceSourceConfig,
-                                    onSyncCatalog = mainViewModel::syncCatalogNow,
-                                    onSyncPrices = { mainViewModel.syncPricesNow(force = true) },
-                                    onPrefetchImages = mainViewModel::prefetchOwnedImages,
-                                    onExportJson = { mainViewModel.exportCollectionJson() },
-                                    onImportJson = { json -> mainViewModel.importCollectionJson(json) },
-                                    onImportPriceSnapshotJson = { json -> mainViewModel.importPriceSnapshotJson(json) },
-                                    onNotifyMessage = mainViewModel::emitMessage,
-                                    onDismissBanner = mainViewModel::clearBanner,
-                                    topContentPadding = topPad,
-                                    bottomContentPadding = bottomPad
-                                )
-                            }
-                        }
-
-                        composable(
-                            route = "deck/{deckId}",
-                            arguments = listOf(navArgument("deckId") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val deckId = backStackEntry.arguments?.getString("deckId") ?: return@CompositionLocalProvider
-                                val deckFlow = remember(deckId, decksViewModel) { decksViewModel.observeDeck(deckId) }
-                                val deckStats by deckFlow.collectAsStateWithLifecycle(initialValue = null)
-                                val allCardsForDecks by decksViewModel.allCatalogCards.collectAsStateWithLifecycle()
-                                val sets by mainViewModel.sets.collectAsStateWithLifecycle()
-                                val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
-                                val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
-                                val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
-                                val generalFilter by decksViewModel.generalDeckFilter.collectAsStateWithLifecycle()
-                                val onlyOwnedInGeneral by decksViewModel.onlyOwnedInGeneral.collectAsStateWithLifecycle()
-                                val generalDeckCards by decksViewModel.generalDeckCards.collectAsStateWithLifecycle()
-
-                                DeckDetailScreen(
-                                    deckStats = deckStats,
-                                    allCatalogCards = allCardsForDecks,
-                                    sets = sets,
-                                    domains = domains,
-                                    rarities = rarities,
-                                    cardTypes = cardTypes,
-                                    generalVisibleCards = generalDeckCards,
-                                    generalFilter = generalFilter,
-                                    onlyOwnedInGeneral = onlyOwnedInGeneral,
-                                    onGeneralFilterChange = decksViewModel::updateGeneralDeckFilter,
-                                    onOnlyOwnedInGeneralChange = decksViewModel::setOnlyOwnedInGeneral,
-                                    onBack = { navController.popBackStack() },
-                                    onCardClick = { cardId -> navController.navigate("card/$cardId") },
-                                    onAddCardToDeck = { card -> decksViewModel.addCardToDeck(deckId, card) },
-                                    onRemoveCardFromDeck = { cardId -> decksViewModel.removeCardFromDeck(deckId, cardId) },
-                                    onIncrementOwned = { item -> mainViewModel.adjustCardQuantity(item, +1) },
-                                    onDecrementOwned = { item -> mainViewModel.adjustCardQuantity(item, -1) },
-                                    onExportDeckText = { decksViewModel.exportDeckAsText(deckId) },
-                                    onImportDeckText = { rawText -> decksViewModel.importDeckFromText(deckId, rawText) },
-                                    onNotifyMessage = { msg, isErr -> decksViewModel.showFeedback(msg, isErr) },
-                                    snackbarHostState = snackbarHostState
-                                )
-                            }
-                        }
-
-                        composable(
-                            route = "card/{cardId}",
-                            arguments = listOf(navArgument("cardId") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                val cardId = backStackEntry.arguments?.getString("cardId") ?: return@CompositionLocalProvider
-                                val detailViewModel: CardDetailViewModel = viewModel(
-                                    key = "detail_$cardId",
-                                    factory = CardDetailViewModel.Factory(cardId, container.collectionRepository)
-                                )
-                                val detail by detailViewModel.cardDetail.collectAsStateWithLifecycle()
-                                val detailPrefs by detailViewModel.preferences.collectAsStateWithLifecycle()
-                                val specializedDecks by detailViewModel.specializedDecks.collectAsStateWithLifecycle()
-
-                                LaunchedEffect(detailViewModel) {
-                                    detailViewModel.snackbarEvents.collect { event ->
-                                        showAppSnackbar(snackbarHostState, event) { copy ->
-                                            detailViewModel.restoreCopy(copy)
-                                        }
-                                    }
-                                }
-
-                                CardDetailScreen(
-                                    detail = detail,
-                                    defaultCardLanguage = detailPrefs.defaultCardLanguage,
-                                    specializedDecks = specializedDecks,
-                                    onBack = { navController.popBackStack() },
-                                    onAdjustCopy = { p, c, l, d -> detailViewModel.adjustCopy(p, c, l, d) },
-                                    onSaveCopy = { p, c, l, q, price, currency ->
-                                        detailViewModel.saveCopy(p, c, l, q, price, currency)
-                                    },
-                                    onAddToDeck = detailViewModel::addToSpecializedDeck,
-                                    onRemoveFromDeck = detailViewModel::removeFromSpecializedDeck,
-                                    onCreateAndAddDeck = detailViewModel::createDeckAndAddCard,
-                                    onNotifyMessage = { msg, isErr -> mainViewModel.emitMessage(msg, isErr) },
-                                    snackbarHostState = snackbarHostState
-                                )
-                            }
-                        }
-                    }
+    Row(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = showTabChrome && useNavigationRail) {
+            NavigationRail(
+                containerColor = MaterialTheme.colorScheme.surface,
+                header = {
+                    BrandLogoBadge(
+                        size = 40.dp,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+                    )
+                }
+            ) {
+                TopLevelTab.entries.forEach { tab ->
+                    NavigationRailItem(
+                        selected = currentTab == tab,
+                        onClick = { navigateToTab(tab.route) },
+                        icon = { TabIcon(tab) },
+                        label = { Text(tab.title) }
+                    )
                 }
             }
         }
 
-        if (currentTab != null) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (useNavigationRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        header = {
-                            BrandLogoBadge(
-                                size = 40.dp,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+        Scaffold(
+            topBar = {
+                if (currentTab != null) {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                BrandLogoBadge(size = 32.dp)
+                                Text(
+                                    text = when (currentTab) {
+                                        TopLevelTab.COLLECTION -> "Riftbound Vault"
+                                        TopLevelTab.DECKS -> "Mes Decks"
+                                        TopLevelTab.CATALOG -> "Catalogue Riftbound"
+                                        TopLevelTab.SETTINGS -> "Paramètres"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    color = HextechGoldLight
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .hazeBlur(
+                                input = HazeInput.Sources(chromeHazeState),
+                                style = HazeMaterials.thin(containerColor = HextechNavy)
                             )
-                        }
-                    ) {
-                        TopLevelTab.entries.forEach { tab ->
-                            NavigationRailItem(
-                                selected = currentRoute == tab.route,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = { TabIcon(tab) },
-                                label = { Text(tab.title) }
-                            )
-                        }
-                    }
+                            .background(HextechGlassSurface.copy(alpha = 0.72f))
+                    )
                 }
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    BrandLogoBadge(size = 32.dp)
-                                    Text(
-                                        text = when (currentTab) {
-                                            TopLevelTab.COLLECTION -> "Riftbound Vault"
-                                            TopLevelTab.DECKS -> "Mes Decks"
-                                            TopLevelTab.CATALOG -> "Catalogue Riftbound"
-                                            TopLevelTab.SETTINGS -> "Paramètres"
+            },
+            snackbarHost = {
+                if (showTabChrome) {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.padding(bottom = if (useNavigationRail) 12.dp else 94.dp)
+                    )
+                }
+            },
+            contentWindowInsets = if (showTabChrome) ScaffoldDefaults.contentWindowInsets else WindowInsets(0, 0, 0, 0),
+            modifier = Modifier.weight(1f)
+        ) { innerPadding ->
+            val topPad = if (showTabChrome) innerPadding.calculateTopPadding() else 0.dp
+            val bottomPad = when {
+                !showTabChrome -> 24.dp
+                useNavigationRail -> innerPadding.calculateBottomPadding().coerceAtLeast(24.dp)
+                else -> innerPadding.calculateBottomPadding() + 92.dp
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Single persistent SharedTransitionLayout across tabs and detail screens so hero animations always resolve
+                SharedTransitionLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(chromeHazeState)
+                ) {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = CollectionRoute,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            composable<CollectionRoute> {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val summary by mainViewModel.collectionSummary.collectAsStateWithLifecycle()
+                                    val collectionCards by mainViewModel.collectionCards.collectAsStateWithLifecycle()
+                                    val collectionFilter by mainViewModel.collectionFilter.collectAsStateWithLifecycle()
+                                    val sets by mainViewModel.sets.collectAsStateWithLifecycle()
+                                    val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
+                                    val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
+                                    val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
+                                    val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
+                                    val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+                                    val collectionAnalytics by mainViewModel.collectionAnalytics.collectAsStateWithLifecycle()
+                                    val setCompletion by mainViewModel.setCompletionSummary.collectAsStateWithLifecycle()
+                                    val portfolioSnapshots by mainViewModel.portfolioSnapshots.collectAsStateWithLifecycle()
+                                    val priceMovers by mainViewModel.priceMovers.collectAsStateWithLifecycle()
+                                    val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
+                                    val selectedIds by mainViewModel.selectedCardIds.collectAsStateWithLifecycle()
+
+                                    CollectionScreen(
+                                        summary = summary,
+                                        eurPerUsdRate = prefs.eurPerUsdRate,
+                                        cards = collectionCards,
+                                        filter = collectionFilter,
+                                        sets = sets,
+                                        domains = domains,
+                                        rarities = rarities,
+                                        cardTypes = cardTypes,
+                                        syncState = syncState,
+                                        collectionAnalytics = collectionAnalytics,
+                                        setCompletionSummary = setCompletion,
+                                        portfolioSnapshots = portfolioSnapshots,
+                                        priceMovers = priceMovers,
+                                        isOnline = isOnline,
+                                        selectedCardIds = selectedIds,
+                                        onToggleSelectCard = mainViewModel::toggleCardSelection,
+                                        onClearSelection = mainViewModel::clearSelection,
+                                        onBulkAdjustSelected = { delta -> mainViewModel.bulkAdjustSelected(delta) },
+                                        onSetCompletionModeChange = mainViewModel::setSetCompletionMode,
+                                        onSelectMissingSet = { setId ->
+                                            mainViewModel.filterCatalogForMissingInSet(setId)
+                                            navigateToTab(CatalogRoute)
                                         },
-                                        fontWeight = FontWeight.Bold,
-                                        color = HextechGoldLight
+                                        onFilterChange = mainViewModel::updateCollectionFilter,
+                                        onCardClick = { cardId -> navController.navigate(CardDetailRoute(cardId)) },
+                                        onIncrementCard = { card -> mainViewModel.adjustCardQuantity(card, +1) },
+                                        onDecrementCard = { card -> mainViewModel.adjustCardQuantity(card, -1) },
+                                        onRefreshPrices = { mainViewModel.syncPricesNow(force = true) },
+                                        onGoToCatalog = { navigateToTab(CatalogRoute) },
+                                        onDismissBanner = mainViewModel::clearBanner,
+                                        topContentPadding = topPad,
+                                        bottomContentPadding = bottomPad
                                     )
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .hazeBlur(
-                                    input = HazeInput.Sources(chromeHazeState),
-                                    style = HazeMaterials.thin(containerColor = HextechNavy)
-                                )
-                                .background(HextechGlassSurface.copy(alpha = 0.5f))
-                        )
-                    },
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier.padding(bottom = if (useNavigationRail) 12.dp else 90.dp)
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { innerPadding ->
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        navHostContent(
-                            Modifier
-                                .fillMaxSize()
-                                .hazeSource(chromeHazeState),
-                            innerPadding.calculateTopPadding(),
-                            if (useNavigationRail) 24.dp else 108.dp
-                        )
+                            }
 
-                        if (!useNavigationRail) {
-                            FloatingHextechNavBar(
-                                tabs = floatingTabs,
-                                selectedRoute = currentRoute,
-                                hazeState = chromeHazeState,
-                                onSelectTab = ::navigateToTab,
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            )
+                            composable<DecksRoute> {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val decks by decksViewModel.decks.collectAsStateWithLifecycle()
+
+                                    DecksScreen(
+                                        decks = decks,
+                                        onOpenDeck = { deckId -> navController.navigate(DeckDetailRoute(deckId)) },
+                                        onCreateDeck = { name, desc, uniqueByName, fmt ->
+                                            decksViewModel.createDeck(name, desc, uniqueByName, fmt)
+                                        },
+                                        onRenameDeck = { deckId, name, desc, uniqueByName, fmt ->
+                                            decksViewModel.renameDeck(deckId, name, desc, uniqueByName, fmt)
+                                        },
+                                        onDeleteDeck = decksViewModel::deleteDeck,
+                                        topContentPadding = topPad,
+                                        bottomContentPadding = bottomPad
+                                    )
+                                }
+                            }
+
+                            composable<CatalogRoute> {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val catalogCards by mainViewModel.catalogCards.collectAsStateWithLifecycle()
+                                    val catalogFilter by mainViewModel.catalogFilter.collectAsStateWithLifecycle()
+                                    val sets by mainViewModel.sets.collectAsStateWithLifecycle()
+                                    val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
+                                    val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
+                                    val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
+                                    val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
+                                    val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+                                    val setCompletion by mainViewModel.setCompletionSummary.collectAsStateWithLifecycle()
+                                    val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
+                                    val selectedIds by mainViewModel.selectedCardIds.collectAsStateWithLifecycle()
+
+                                    CatalogScreen(
+                                        cards = catalogCards,
+                                        filter = catalogFilter,
+                                        sets = sets,
+                                        domains = domains,
+                                        rarities = rarities,
+                                        cardTypes = cardTypes,
+                                        syncState = syncState,
+                                        displayCurrency = prefs.currency,
+                                        setCompletionSummary = setCompletion,
+                                        isOnline = isOnline,
+                                        selectedCardIds = selectedIds,
+                                        onToggleSelectCard = mainViewModel::toggleCardSelection,
+                                        onClearSelection = mainViewModel::clearSelection,
+                                        onBulkAdjustSelected = { delta -> mainViewModel.bulkAdjustSelected(delta) },
+                                        onSetCompletionModeChange = mainViewModel::setSetCompletionMode,
+                                        onSelectMissingSet = mainViewModel::filterCatalogForMissingInSet,
+                                        onQuickAddBoosterNumbers = mainViewModel::quickAddBoosterCardNumbers,
+                                        onFilterChange = mainViewModel::updateCatalogFilter,
+                                        onCardClick = { cardId -> navController.navigate(CardDetailRoute(cardId)) },
+                                        onIncrementCard = { card -> mainViewModel.adjustCardQuantity(card, +1) },
+                                        onDecrementCard = { card -> mainViewModel.adjustCardQuantity(card, -1) },
+                                        onRetrySync = mainViewModel::syncCatalogNow,
+                                        onDismissBanner = mainViewModel::clearBanner,
+                                        topContentPadding = topPad,
+                                        bottomContentPadding = bottomPad
+                                    )
+                                }
+                            }
+
+                            composable<SettingsRoute> {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+                                    val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
+                                    val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
+
+                                    SettingsScreen(
+                                        preferences = prefs,
+                                        syncState = syncState,
+                                        isOnline = isOnline,
+                                        onSelectCurrency = mainViewModel::setCurrency,
+                                        onSelectDefaultLanguage = mainViewModel::setDefaultCardLanguage,
+                                        onSelectValuationBasis = mainViewModel::setValuationBasis,
+                                        onSetManualFxRate = mainViewModel::setManualFxRate,
+                                        onResetManualFxRate = mainViewModel::resetManualFxRate,
+                                        onSavePriceSource = mainViewModel::savePriceSourceConfig,
+                                        onSyncCatalog = mainViewModel::syncCatalogNow,
+                                        onSyncPrices = { mainViewModel.syncPricesNow(force = true) },
+                                        onPrefetchImages = mainViewModel::prefetchOwnedImages,
+                                        onExportJson = { mainViewModel.exportCollectionJson() },
+                                        onImportJson = { json -> mainViewModel.importCollectionJson(json) },
+                                        onImportPriceSnapshotJson = { json -> mainViewModel.importPriceSnapshotJson(json) },
+                                        onNotifyMessage = mainViewModel::emitMessage,
+                                        onDismissBanner = mainViewModel::clearBanner,
+                                        topContentPadding = topPad,
+                                        bottomContentPadding = bottomPad
+                                    )
+                                }
+                            }
+
+                            composable<DeckDetailRoute> { backStackEntry ->
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val args = backStackEntry.toRoute<DeckDetailRoute>()
+                                    val deckId = args.deckId
+                                    val deckFlow = remember(deckId, decksViewModel) { decksViewModel.observeDeck(deckId) }
+                                    val deckStats by deckFlow.collectAsStateWithLifecycle(initialValue = null)
+                                    val allCardsForDecks by decksViewModel.allCatalogCards.collectAsStateWithLifecycle()
+                                    val sets by mainViewModel.sets.collectAsStateWithLifecycle()
+                                    val domains by mainViewModel.availableDomains.collectAsStateWithLifecycle()
+                                    val rarities by mainViewModel.availableRarities.collectAsStateWithLifecycle()
+                                    val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
+                                    val generalFilter by decksViewModel.generalDeckFilter.collectAsStateWithLifecycle()
+                                    val onlyOwnedInGeneral by decksViewModel.onlyOwnedInGeneral.collectAsStateWithLifecycle()
+                                    val generalDeckCards by decksViewModel.generalDeckCards.collectAsStateWithLifecycle()
+
+                                    DeckDetailScreen(
+                                        deckStats = deckStats,
+                                        allCatalogCards = allCardsForDecks,
+                                        sets = sets,
+                                        domains = domains,
+                                        rarities = rarities,
+                                        cardTypes = cardTypes,
+                                        generalVisibleCards = generalDeckCards,
+                                        generalFilter = generalFilter,
+                                        onlyOwnedInGeneral = onlyOwnedInGeneral,
+                                        onGeneralFilterChange = decksViewModel::updateGeneralDeckFilter,
+                                        onOnlyOwnedInGeneralChange = decksViewModel::setOnlyOwnedInGeneral,
+                                        onBack = { navController.popBackStack() },
+                                        onCardClick = { cardId -> navController.navigate(CardDetailRoute(cardId)) },
+                                        onAddCardToDeck = { card, zone -> decksViewModel.addCardToDeck(deckId, card, zone) },
+                                        onRemoveCardFromDeck = { entry -> decksViewModel.removeCardFromDeck(deckId, entry) },
+                                        onSetDeckCardQuantityOrZone = { cid, qty, zone ->
+                                            decksViewModel.setDeckCardQuantityOrZone(deckId, cid, qty, zone)
+                                        },
+                                        onSwitchCardVariant = { oldId, newCard ->
+                                            decksViewModel.switchCardVariantInDeck(deckId, oldId, newCard)
+                                        },
+                                        onExportMissingShoppingList = decksViewModel::exportMissingShoppingList,
+                                        onIncrementOwned = { item -> mainViewModel.adjustCardQuantity(item, +1) },
+                                        onDecrementOwned = { item -> mainViewModel.adjustCardQuantity(item, -1) },
+                                        onExportDeckText = { decksViewModel.exportDeckAsText(deckId) },
+                                        onImportDeckText = { rawText -> decksViewModel.importDeckFromText(deckId, rawText) },
+                                        onNotifyMessage = { msg, isErr -> decksViewModel.showFeedback(msg, isErr) },
+                                        snackbarHostState = snackbarHostState
+                                    )
+                                }
+                            }
+
+                            composable<CardDetailRoute> { backStackEntry ->
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    val args = backStackEntry.toRoute<CardDetailRoute>()
+                                    val cardId = args.cardId
+                                    val detailViewModel: CardDetailViewModel = viewModel(
+                                        key = "detail_$cardId",
+                                        factory = CardDetailViewModel.Factory(cardId, container.collectionRepository)
+                                    )
+                                    val detail by detailViewModel.cardDetail.collectAsStateWithLifecycle()
+                                    val detailPrefs by detailViewModel.preferences.collectAsStateWithLifecycle()
+                                    val sets by detailViewModel.sets.collectAsStateWithLifecycle()
+                                    val priceHistory by detailViewModel.priceHistory.collectAsStateWithLifecycle()
+                                    val watchlistAlerts by detailViewModel.watchlistAlerts.collectAsStateWithLifecycle()
+                                    val specializedDecks by detailViewModel.specializedDecks.collectAsStateWithLifecycle()
+
+                                    LaunchedEffect(detailViewModel) {
+                                        detailViewModel.snackbarEvents.collect { event ->
+                                            showAppSnackbar(snackbarHostState, event) { copy ->
+                                                detailViewModel.restoreCopy(copy)
+                                            }
+                                        }
+                                    }
+
+                                    CardDetailScreen(
+                                        detail = detail,
+                                        defaultCardLanguage = detailPrefs.defaultCardLanguage,
+                                        specializedDecks = specializedDecks,
+                                        sets = sets,
+                                        priceHistory = priceHistory,
+                                        watchlistAlerts = watchlistAlerts,
+                                        onBack = { navController.popBackStack() },
+                                        onAdjustCopy = { p, c, l, d -> detailViewModel.adjustCopy(p, c, l, d) },
+                                        onSaveCopy = { p, c, l, q, price, currency ->
+                                            detailViewModel.saveCopy(p, c, l, q, price, currency)
+                                        },
+                                        onUpsertWatchlistAlert = detailViewModel::upsertWatchlistAlert,
+                                        onDeleteWatchlistAlert = detailViewModel::deleteWatchlistAlert,
+                                        onSearchTagOrArtist = { query ->
+                                            mainViewModel.searchCatalogByTagOrArtist(query)
+                                            navController.popBackStack(CollectionRoute, inclusive = false)
+                                            navigateToTab(CatalogRoute)
+                                        },
+                                        onAddToDeck = { did, dname -> detailViewModel.addToSpecializedDeck(did, dname) },
+                                        onRemoveFromDeck = detailViewModel::removeFromSpecializedDeck,
+                                        onCreateAndAddDeck = detailViewModel::createDeckAndAddCard,
+                                        onNotifyMessage = { msg, isErr -> mainViewModel.emitMessage(msg, isErr) },
+                                        snackbarHostState = snackbarHostState
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+
+                if (currentTab != null && !useNavigationRail) {
+                    FloatingHextechNavBar(
+                        tabs = floatingTabs,
+                        selectedRoute = currentTab.routeKey,
+                        hazeState = chromeHazeState,
+                        onSelectTab = ::navigateToTabKey,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
-        } else {
-            // Detail routes manage their own TopAppBar, WindowInsets, and SnackbarHost without double Scaffold padding
-            navHostContent(Modifier.fillMaxSize(), 0.dp, 24.dp)
         }
     }
 }
@@ -451,7 +527,7 @@ private fun BrandLogoBadge(
                 BorderStroke(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(HextechGoldLight.copy(alpha = 0.85f), Color(0xFF3EC6C1))
+                        colors = listOf(HextechGoldLight.copy(alpha = 0.85f), RunicTeal)
                     )
                 ),
                 shape
@@ -472,7 +548,7 @@ private fun TabIcon(tab: TopLevelTab) {
 private suspend fun showAppSnackbar(
     snackbarHostState: SnackbarHostState,
     event: UiSnackbarEvent,
-    onUndoCopy: (com.riftbound.vault.domain.model.OwnedCopy) -> Unit
+    onUndoCopy: (OwnedCopy) -> Unit
 ) {
     val result = snackbarHostState.showSnackbar(
         message = event.message,
@@ -480,7 +556,11 @@ private suspend fun showAppSnackbar(
         withDismissAction = true,
         duration = if (event.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
     )
-    if (result == SnackbarResult.ActionPerformed && event.undoCopy != null) {
-        onUndoCopy(event.undoCopy)
+    if (result == SnackbarResult.ActionPerformed) {
+        if (event.undoCopy != null) {
+            onUndoCopy(event.undoCopy)
+        } else {
+            event.onAction?.invoke()
+        }
     }
 }

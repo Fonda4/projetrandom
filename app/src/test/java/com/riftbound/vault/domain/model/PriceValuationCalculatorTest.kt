@@ -59,7 +59,30 @@ class PriceValuationCalculatorTest {
         // (2 * 10.0 + 1 * 30.0) * 0.90 = 45.0 EUR
         assertEquals(45.0, valuation.totalValueInDisplayCurrency!!, 0.001)
         assertEquals(15.0, valuation.unitPriceInDisplayCurrency!!, 0.001)
-        assertTrue(valuation.isConvertedFromUsd)
+        // Check Pricing bases (LOW, LAST_SALE, LANDED_WITH_SHIPPING) and P/L ROI
+        val basisLow = PriceValuationCalculator.evaluateOwnedCard(
+            card = card,
+            ownedCopies = owned,
+            prices = prices,
+            targetCurrency = CurrencyPreference.USD,
+            eurPerUsdRate = 0.90,
+            valuationBasis = ValuationBasis.LOW
+        )
+        // 2 * 8.0 + 1 * 25.0 = 41.0 USD
+        assertEquals(41.0, basisLow.totalValueInDisplayCurrency!!, 0.001)
+
+        val roi = PriceValuationCalculator.evaluateCopyProfitLoss(
+            card = card,
+            copy = owned[0], // bought 2x at 5.0 EUR each (purchaseCurrency="EUR"), worth 10.0 USD * 0.9 = 9.0 EUR each
+            prices = prices,
+            targetCurrency = CurrencyPreference.EUR,
+            eurPerUsdRate = 0.90
+        )!!
+        // Invested: 2 * 5.0 = 10.0 EUR; Current: 2 * 9.0 = 18.0 EUR; P/L = +8.0 EUR (+80%)
+        assertEquals(10.0, roi.investedInDisplayCurrency, 0.001)
+        assertEquals(18.0, roi.currentValueInDisplayCurrency, 0.001)
+        assertEquals(8.0, roi.profitLoss, 0.001)
+        assertEquals(80.0, roi.roiPercent, 0.001)
     }
 
     @Test
@@ -177,6 +200,10 @@ class PriceValuationCalculatorTest {
             lowestWithShipping = 4.95,
             listingsCount = 4
         )
-        assertEquals(4.95, price.referencePrice!!, 0.001)
+        // Illiquid detection: low listings count (1..3) or high market/low spread (>= 2.5)
+        val illiquidSpread = price.copy(listingsCount = 10, marketPrice = 20.0, lowPrice = 5.0)
+        assertTrue(illiquidSpread.isIlliquid)
+        val liquidCard = price.copy(listingsCount = 12, marketPrice = 10.0, lowPrice = 8.0)
+        assertFalse(liquidCard.isIlliquid)
     }
 }

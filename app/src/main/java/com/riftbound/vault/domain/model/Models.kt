@@ -1,5 +1,7 @@
 package com.riftbound.vault.domain.model
 
+import java.util.Locale
+
 data class RiftSet(
     val id: String,
     val setId: String,
@@ -45,6 +47,21 @@ data class RiftCard(
     val defaultPrinting: CardPrinting
         get() = if (isSignature || isOvernumbered) CardPrinting.FOIL else CardPrinting.NORMAL
 
+    val normalizedCardType: String by lazy(LazyThreadSafetyMode.NONE) {
+        val type = cardType.trim().lowercase(Locale.ROOT)
+        val superLower = supertype?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        when {
+            type.contains("legend") -> "Legend"
+            type.contains("battlefield") -> "Battlefield"
+            type.contains("rune") -> "Rune"
+            superLower.contains("champion") || type.contains("champion") -> "Champion"
+            type.contains("unit") -> "Unit"
+            type.contains("spell") -> "Spell"
+            type.contains("gear") -> "Gear"
+            else -> cardType.trim().ifBlank { "Autre" }
+        }
+    }
+
     val baseCardName: String by lazy(LazyThreadSafetyMode.NONE) {
         normalizeCardBaseName(cleanName.ifBlank { name })
     }
@@ -52,7 +69,7 @@ data class RiftCard(
     companion object {
         private val WHITESPACE_REGEX = Regex("\\s+")
         private val TRAILING_VARIANT_SUFFIXES_REGEX = Regex(
-            pattern = "(?:\\s*(?:\\((?:alternate art|overnumbered|signature|showcase|metal)\\)|\\b(?:alternate art|overnumbered|signature|showcase|metal)\\b))+$",
+            pattern = "(?:\\s*(?:\\((?:alternate art|overnumbered|signature|showcase|metal|top 8|champion)\\)|\\b(?:alternate art|overnumbered|signature|showcase|metal)\\b))+$",
             option = RegexOption.IGNORE_CASE
         )
 
@@ -62,7 +79,7 @@ data class RiftCard(
                 .trim()
                 .replace("-", " ")
                 .replace(WHITESPACE_REGEX, " ")
-            return TRAILING_VARIANT_SUFFIXES_REGEX.replace(normalized, "").trim().lowercase()
+            return TRAILING_VARIANT_SUFFIXES_REGEX.replace(normalized, "").trim().lowercase(Locale.ROOT)
         }
     }
 }
@@ -96,7 +113,18 @@ data class ResalePrice(
     val lastSaleDate: String? = null
 ) {
     val referencePrice: Double?
-        get() = marketPrice ?: midPrice ?: lowPrice ?: lowestWithShipping
+        get() = referencePriceFor(ValuationBasis.MARKET)
+
+    fun referencePriceFor(basis: ValuationBasis): Double? = when (basis) {
+        ValuationBasis.MARKET -> marketPrice ?: midPrice ?: lowPrice ?: lowestWithShipping
+        ValuationBasis.LOW -> lowPrice ?: directLowPrice ?: midPrice ?: marketPrice ?: lowestWithShipping
+        ValuationBasis.LAST_SALE -> lastSalePrice ?: marketPrice ?: midPrice ?: lowPrice ?: lowestWithShipping
+        ValuationBasis.LANDED_WITH_SHIPPING -> lowestWithShipping ?: lowPrice ?: marketPrice ?: midPrice
+    }
+
+    val isIlliquid: Boolean
+        get() = (listingsCount != null && listingsCount in 1..3) ||
+            (marketPrice != null && lowPrice != null && lowPrice > 0.0 && marketPrice / lowPrice >= 2.5)
 }
 
 data class CardMarketValuation(
@@ -104,7 +132,16 @@ data class CardMarketValuation(
     val totalValueInDisplayCurrency: Double?,
     val isConvertedFromUsd: Boolean,
     val matchedPrinting: CardPrinting?,
-    val priceSourceLabel: String?
+    val priceSourceLabel: String?,
+    val isIlliquid: Boolean = false
+)
+
+data class CopyProfitLoss(
+    val investedInDisplayCurrency: Double,
+    val currentValueInDisplayCurrency: Double,
+    val profitLoss: Double,
+    val roiPercent: Double,
+    val isConverted: Boolean
 )
 
 data class CardWithCollection(
@@ -112,7 +149,8 @@ data class CardWithCollection(
     val ownedCopies: List<OwnedCopy>,
     val prices: List<ResalePrice>,
     val displayCurrency: CurrencyPreference,
-    val eurPerUsdRate: Double
+    val eurPerUsdRate: Double,
+    val valuationBasis: ValuationBasis = ValuationBasis.MARKET
 ) {
     val totalQuantity: Int = ownedCopies.sumOf { it.quantity }
 
@@ -124,7 +162,8 @@ data class CardWithCollection(
             ownedCopies = ownedCopies,
             prices = prices,
             targetCurrency = displayCurrency,
-            eurPerUsdRate = eurPerUsdRate
+            eurPerUsdRate = eurPerUsdRate,
+            valuationBasis = valuationBasis
         )
     }
 
@@ -134,8 +173,29 @@ data class CardWithCollection(
             printing = card.defaultPrinting,
             prices = prices,
             targetCurrency = displayCurrency,
-            eurPerUsdRate = eurPerUsdRate
+            eurPerUsdRate = eurPerUsdRate,
+            valuationBasis = valuationBasis
         )
+    }
+
+    val trackedRoiPercent: Double? by lazy(LazyThreadSafetyMode.NONE) {
+        val trackedCopies = ownedCopies.filter { it.quantity > 0 && it.purchasePrice != null && it.purchasePrice > 0.0 }
+        if (trackedCopies.isEmpty()) return@lazy null
+        var invested = 0.0
+        var market = 0.0
+        for (copy in trackedCopies) {
+            val res = PriceValuationCalculator.evaluateCopyProfitLoss(
+                card = card,
+                copy = copy,
+                prices = prices,
+                targetCurrency = displayCurrency,
+                eurPerUsdRate = eurPerUsdRate,
+                valuationBasis = valuationBasis
+            ) ?: continue
+            invested += res.investedInDisplayCurrency
+            market += res.currentValueInDisplayCurrency
+        }
+        if (invested > 0.0) ((market - invested) / invested) * 100.0 else null
     }
 }
 
@@ -148,7 +208,9 @@ data class CollectionSummary(
     val trackedCopiesCount: Int = 0,
     val trackedHasConvertedPrices: Boolean = false,
     val pricedUniqueCards: Int = 0,
+    val illiquidCardsCount: Int = 0,
     val displayCurrency: CurrencyPreference = CurrencyPreference.EUR,
+    val valuationBasis: ValuationBasis = ValuationBasis.MARKET,
     val hasConvertedPrices: Boolean = false,
     val lastPriceSyncAt: Long? = null
 ) {
@@ -165,10 +227,25 @@ data class CollectionSummary(
 
 sealed class DeckAddResult {
     data object Added : DeckAddResult()
+    data object Incremented : DeckAddResult()
     data object AlreadyInDeck : DeckAddResult()
     data object SameNameAlreadyInDeck : DeckAddResult()
+    data object CopyLimitReached : DeckAddResult()
     data object CannotEditGeneralDeck : DeckAddResult()
     data object DeckNotFound : DeckAddResult()
+
+    fun toUserMessage(cardName: String, cleanName: String, deckName: String? = null): String {
+        val deckSuffix = if (deckName.isNullOrBlank()) "ce deck" else "« $deckName »"
+        return when (this) {
+            Added -> "« $cardName » ajoutée à $deckSuffix."
+            Incremented -> "Quantité de « $cardName » augmentée dans $deckSuffix."
+            AlreadyInDeck -> "Impossible : « $cardName » est déjà dans $deckSuffix (mode Singleton)."
+            SameNameAlreadyInDeck -> "Impossible : une version de « $cleanName » est déjà dans $deckSuffix."
+            CopyLimitReached -> "Impossible : limite de copies atteinte dans $deckSuffix."
+            CannotEditGeneralDeck -> "Le Deck Général contient automatiquement toutes les cartes."
+            DeckNotFound -> "Deck introuvable."
+        }
+    }
 }
 
 data class RiftDeck(
@@ -178,7 +255,14 @@ data class RiftDeck(
     val isGeneral: Boolean,
     val uniqueByCardName: Boolean,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deckFormat: DeckFormat = DeckFormat.SINGLETON
+)
+
+data class DeckCardEntry(
+    val item: CardWithCollection,
+    val quantity: Int = 1,
+    val zone: DeckZone = DeckZone.MAIN
 )
 
 data class DeckWithStats(
@@ -189,16 +273,52 @@ data class DeckWithStats(
     val estimatedTotalValue: Double,
     val missingEstimatedCost: Double,
     val displayCurrency: CurrencyPreference,
-    val hasConvertedPrices: Boolean
+    val hasConvertedPrices: Boolean,
+    val entries: List<DeckCardEntry> = emptyList(),
+    val ownedNeededUnits: Int = ownedUniqueCount,
+    val sharedAcrossOtherDecksCount: Map<String, Int> = emptyMap(),
+    val analytics: DeckAnalytics? = null
 )
 
-/**
- * Lightweight projection for [CardDetailScreen] so observing deck membership never recomputes
- * valuations for the entire catalog.
- */
 data class DeckMembershipForCard(
     val deck: RiftDeck,
     val totalCardsCount: Int,
     val containsExactCard: Boolean,
-    val containsSameBaseName: Boolean
+    val containsSameBaseName: Boolean,
+    val exactCardQuantity: Int = if (containsExactCard) 1 else 0
+)
+
+data class PriceHistoryPoint(
+    val cardId: String,
+    val printing: CardPrinting,
+    val dayEpoch: Long,
+    val currency: String,
+    val marketPrice: Double?,
+    val lowPrice: Double?
+)
+
+data class PortfolioSnapshotPoint(
+    val dayEpoch: Long,
+    val currency: String,
+    val estimatedTotalValue: Double,
+    val totalInvestedValue: Double,
+    val totalCopies: Int
+)
+
+data class WatchlistAlert(
+    val cardId: String,
+    val printing: CardPrinting,
+    val targetPrice: Double,
+    val currency: String,
+    val direction: WatchlistDirection,
+    val enabled: Boolean = true,
+    val lastTriggeredAt: Long? = null
+)
+
+data class PriceMoverEntry(
+    val item: CardWithCollection,
+    val previousPriceDisplay: Double,
+    val currentPriceDisplay: Double,
+    val deltaDisplay: Double,
+    val deltaPercent: Double
 )

@@ -136,7 +136,7 @@ class HttpClientHelper(
     }
 
     companion object {
-        const val USER_AGENT = "RiftboundVault/1.0 (Android; PersonalCollectionTracker)"
+        const val USER_AGENT = "RiftboundVault/2.0 (Android; PersonalCollectionTracker)"
         const val MAX_RESPONSE_BYTES = 15 * 1024 * 1024 // 15 MiB
 
         fun sanitizeUrlForError(rawUrl: String): String {

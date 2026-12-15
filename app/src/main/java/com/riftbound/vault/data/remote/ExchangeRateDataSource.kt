@@ -17,12 +17,16 @@ class ExchangeRateDataSource(
     private val json: Json = RiftcodexCatalogDataSource.defaultJson
 ) : ExchangeRateProvider {
 
-    override suspend fun fetchEurPerUsd(): Double? = suspendRunCatching {
-        val parsed = http.getJson<FrankfurterResponse>(FRANKFURTER_URL, json)
+    override suspend fun fetchEurPerUsd(): Double? =
+        fetchRateFrom(FRANKFURTER_URL) ?: fetchRateFrom(FALLBACK_ER_API_URL)
+
+    private suspend fun fetchRateFrom(url: String): Double? = suspendRunCatching {
+        val parsed = http.getJson<FrankfurterResponse>(url, json)
         parsed.rates["EUR"]?.takeIf { it.isFinite() && it in 0.3..3.0 }
     }.getOrNull()
 
     companion object {
         private const val FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR"
+        private const val FALLBACK_ER_API_URL = "https://open.er-api.com/v6/latest/USD"
     }
 }

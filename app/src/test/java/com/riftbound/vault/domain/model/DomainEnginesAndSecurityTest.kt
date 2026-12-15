@@ -318,6 +318,19 @@ class DomainEnginesAndSecurityTest {
         assertEquals(listOf("c1"), parsed.resolvedCards.map { it.id })
         assertEquals(1, parsed.unmatchedLines.size)
 
+        // V2: parses multi-copy quantities and # Zone headers for Constructed format
+        val zoneParsed = DeckTextCodec.parse(
+            """
+            # Zone: SIDE (Side Deck)
+            3x Svellsongur (OGS-015)
+            """.trimIndent(),
+            listOf(base, alt)
+        )
+        assertEquals(1, zoneParsed.entries.size)
+        assertEquals(3, zoneParsed.entries.single().quantity)
+        assertEquals(DeckZone.SIDE, zoneParsed.entries.single().zone)
+        assertEquals(3, zoneParsed.resolvedCards.size)
+
         val huge = "1x Svellsongur\n".repeat(5000)
         try {
             DeckTextCodec.parse(huge, listOf(base))

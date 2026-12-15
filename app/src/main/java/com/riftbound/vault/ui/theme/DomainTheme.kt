@@ -30,49 +30,49 @@ object ArcaneDomainPalette {
     val Fury = DomainStyle(
         id = "Fury",
         primary = Color(0xFFFF4D5E),
-        glow = Color(0xFFFF8552),
+        glow = Color(0xFFFFA89E),
         surfaceTop = Color(0xFF331420),
         surfaceBottom = Color(0xFF141B2E)
     )
     val Calm = DomainStyle(
         id = "Calm",
         primary = Color(0xFF10D99B),
-        glow = Color(0xFF38F2D0),
+        glow = Color(0xFF6EF5D6),
         surfaceTop = Color(0xFF0E2E2B),
         surfaceBottom = Color(0xFF131C31)
     )
     val Mind = DomainStyle(
         id = "Mind",
         primary = Color(0xFF38C6FF),
-        glow = Color(0xFF8BE4FF),
+        glow = Color(0xFF9BE6FF),
         surfaceTop = Color(0xFF102A42),
         surfaceBottom = Color(0xFF131C31)
     )
     val Body = DomainStyle(
         id = "Body",
         primary = Color(0xFFFFB020),
-        glow = Color(0xFFFFE066),
+        glow = Color(0xFFFFE585),
         surfaceTop = Color(0xFF34240E),
         surfaceBottom = Color(0xFF141B2F)
     )
     val Chaos = DomainStyle(
         id = "Chaos",
         primary = Color(0xFFC06CFF),
-        glow = Color(0xFFF093FB),
+        glow = Color(0xFFF4B8FF),
         surfaceTop = Color(0xFF2B1442),
         surfaceBottom = Color(0xFF141B2F)
     )
     val Order = DomainStyle(
         id = "Order",
         primary = Color(0xFFF5C542),
-        glow = Color(0xFFFFF0A8),
+        glow = Color(0xFFFFF2B2),
         surfaceTop = Color(0xFF312710),
         surfaceBottom = Color(0xFF141B2F)
     )
     val Neutral = DomainStyle(
         id = "Neutral",
         primary = HextechGold,
-        glow = RunicTeal,
+        glow = HextechGoldLight,
         surfaceTop = HextechSurfaceVariant,
         surfaceBottom = HextechSurface
     )

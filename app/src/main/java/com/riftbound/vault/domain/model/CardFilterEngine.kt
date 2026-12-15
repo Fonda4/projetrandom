@@ -13,6 +13,10 @@ data class CatalogFilterState(
     val selectedRarities: Set<String> = emptySet(),
     val selectedCardTypes: Set<String> = emptySet(),
     val selectedEnergies: Set<Int> = emptySet(), // 0..6 exact, 7 represents 7+
+    val selectedPowers: Set<Int> = emptySet(),   // 0..2 exact, 3 represents 3+
+    val minMight: Int? = null,
+    val maxMight: Int? = null,
+    val selectedKeywords: Set<String> = emptySet(),
     val onlyFoilOrSpecial: Boolean = false,
     val onlyPriced: Boolean = false,
     val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
@@ -41,6 +45,23 @@ data class CatalogFilterState(
         )
     }
 
+    fun togglePower(bucket: Int): CatalogFilterState {
+        val clamped = bucket.coerceIn(0, 3)
+        return copy(
+            selectedPowers = if (clamped in selectedPowers) {
+                selectedPowers - clamped
+            } else {
+                selectedPowers + clamped
+            }
+        )
+    }
+
+    fun toggleKeyword(keyword: String): CatalogFilterState =
+        copy(selectedKeywords = selectedKeywords.toggleCaseInsensitive(keyword))
+
+    fun withMightBounds(min: Int?, max: Int?): CatalogFilterState =
+        copy(minMight = min, maxMight = max)
+
     fun clearCriteria(keepSearchQuery: Boolean = false): CatalogFilterState = copy(
         searchQuery = if (keepSearchQuery) searchQuery else "",
         selectedSetIds = emptySet(),
@@ -48,6 +69,10 @@ data class CatalogFilterState(
         selectedRarities = emptySet(),
         selectedCardTypes = emptySet(),
         selectedEnergies = emptySet(),
+        selectedPowers = emptySet(),
+        minMight = null,
+        maxMight = null,
+        selectedKeywords = emptySet(),
         onlyFoilOrSpecial = false,
         onlyPriced = false,
         ownershipFilter = OwnershipFilter.ALL
@@ -79,20 +104,21 @@ object CardFilterEngine {
         "Battlefield"
     )
 
-    fun normalizedCardType(card: RiftCard): String {
-        val type = card.cardType.trim().lowercase(Locale.ROOT)
-        val supertype = card.supertype?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        return when {
-            type.contains("legend") -> "Legend"
-            type.contains("battlefield") -> "Battlefield"
-            type.contains("rune") -> "Rune"
-            supertype.contains("champion") || type.contains("champion") -> "Champion"
-            type.contains("unit") -> "Unit"
-            type.contains("spell") -> "Spell"
-            type.contains("gear") -> "Gear"
-            else -> card.cardType.trim().ifBlank { "Autre" }
-        }
-    }
+    val CANONICAL_KEYWORDS: List<String> = listOf(
+        "Accelerate",
+        "Assault",
+        "Deflect",
+        "Ganking",
+        "Hidden",
+        "Legion",
+        "Mighty",
+        "Reaction",
+        "Shield",
+        "Tank",
+        "Vision"
+    )
+
+    fun normalizedCardType(card: RiftCard): String = card.normalizedCardType
 
     fun apply(
         source: List<CardWithCollection>,
@@ -104,6 +130,8 @@ object CardFilterEngine {
         val domainLookup = filter.selectedDomains.toLowerRootSet()
         val rarityLookup = filter.selectedRarities.toLowerRootSet()
         val typeLookup = filter.selectedCardTypes.toLowerRootSet()
+        val keywordLookup = filter.selectedKeywords.toLowerRootSet()
+        val hasMightFilter = filter.minMight != null || filter.maxMight != null
 
         val filtered = source.filter { item ->
             val card = item.card
@@ -116,6 +144,8 @@ object CardFilterEngine {
                     card.riftboundId.contains(query, ignoreCase = true) ||
                     card.displayNumber.contains(query, ignoreCase = true) ||
                     card.cardType.contains(query, ignoreCase = true) ||
+                    (card.artist?.contains(query, ignoreCase = true) == true) ||
+                    (card.flavorText?.contains(query, ignoreCase = true) == true) ||
                     (card.rulesPlain?.contains(query, ignoreCase = true) == true) ||
                     card.tags.any { it.contains(query, ignoreCase = true) }
             }
@@ -130,11 +160,29 @@ object CardFilterEngine {
                 card.rarity.lowercase(Locale.ROOT) in rarityLookup
 
             val matchesType = typeLookup.isEmpty() ||
-                normalizedCardType(card).lowercase(Locale.ROOT) in typeLookup
+                card.normalizedCardType.lowercase(Locale.ROOT) in typeLookup
 
             val matchesEnergy = filter.selectedEnergies.isEmpty() || run {
                 val e = card.energy
                 e != null && e >= 0 && e.coerceAtMost(7) in filter.selectedEnergies
+            }
+
+            val matchesPower = filter.selectedPowers.isEmpty() || run {
+                val p = card.power
+                p != null && p >= 0 && p.coerceAtMost(3) in filter.selectedPowers
+            }
+
+            val matchesMight = !hasMightFilter || run {
+                val m = card.might ?: return@run false
+                (filter.minMight == null || m >= filter.minMight) &&
+                    (filter.maxMight == null || m <= filter.maxMight)
+            }
+
+            val matchesKeywords = keywordLookup.isEmpty() || run {
+                val rulesLower = card.rulesPlain?.lowercase(Locale.ROOT).orEmpty()
+                keywordLookup.any { kw ->
+                    rulesLower.contains(kw) || card.tags.any { tag -> tag.equals(kw, ignoreCase = true) }
+                }
             }
 
             val matchesSpecial = !filter.onlyFoilOrSpecial ||
@@ -156,6 +204,7 @@ object CardFilterEngine {
                 OwnershipFilter.ALL -> true
                 OwnershipFilter.OWNED -> item.totalQuantity > 0
                 OwnershipFilter.MISSING -> item.totalQuantity == 0
+                OwnershipFilter.SURPLUS_3X -> item.totalQuantity > 3
             }
 
             matchesQuery &&
@@ -164,6 +213,9 @@ object CardFilterEngine {
                 matchesRarity &&
                 matchesType &&
                 matchesEnergy &&
+                matchesPower &&
+                matchesMight &&
+                matchesKeywords &&
                 matchesSpecial &&
                 matchesPriced &&
                 matchesOwnership
@@ -272,6 +324,44 @@ object CardFilterEngine {
                     )
                     .map { it.item }
             }
+            CollectionSortOption.MIGHT_DESC -> {
+                filtered
+                    .map { item ->
+                        val m = item.card.might
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            longKey = (m ?: Int.MIN_VALUE).toLong(),
+                            flagKey = m == null
+                        )
+                    }
+                    .sortedWith(
+                        compareBy<SortEntry> { it.flagKey }
+                            .thenByDescending { it.longKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.ROI_DESC -> {
+                filtered
+                    .map { item ->
+                        val roi = item.trackedRoiPercent
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            doubleKey = roi ?: Double.NEGATIVE_INFINITY,
+                            flagKey = roi == null
+                        )
+                    }
+                    .sortedWith(
+                        compareBy<SortEntry> { it.flagKey }
+                            .thenByDescending { it.doubleKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
             CollectionSortOption.RECENTLY_ADDED -> {
                 filtered
                     .map { item ->
@@ -322,6 +412,9 @@ object CardFilterEngine {
             filter.selectedRarities.size +
             filter.selectedCardTypes.size +
             filter.selectedEnergies.size +
+            filter.selectedPowers.size +
+            filter.selectedKeywords.size +
+            (if (filter.minMight != null || filter.maxMight != null) 1 else 0) +
             (if (filter.onlyFoilOrSpecial) 1 else 0) +
             (if (filter.onlyPriced) 1 else 0) +
             (if (filter.ownershipFilter != OwnershipFilter.ALL) 1 else 0)

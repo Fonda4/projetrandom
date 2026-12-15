@@ -74,11 +74,11 @@ class TcgcsvPriceDataSource(
             .mapNotNull { c -> c.tcgplayerId?.takeIf { it.isNotBlank() }?.let { it to c } }
             .toMap()
 
-        // Secondary index: (setId, numberToken) -> CardEntity for sets missing tcgplayer_id
-        val cardsBySetAndNumber = HashMap<Pair<String, String>, CardEntity>()
+        // Secondary index: (setId, numberToken) -> candidate list for sets missing tcgplayer_id
+        val cardsBySetAndNumber = HashMap<Pair<String, String>, MutableList<CardEntity>>()
         relevantCards.forEach { card ->
             extractCollectorNumberToken(card.riftboundId)?.let { token ->
-                cardsBySetAndNumber[card.setId.uppercase() to token] = card
+                cardsBySetAndNumber.getOrPut(card.setId.uppercase() to token) { ArrayList() }.add(card)
             }
         }
 
@@ -124,8 +124,11 @@ class TcgcsvPriceDataSource(
                                 ?.value
                             val token = extractNumberTokenFromExtendedData(numberValue)
                             if (token != null) {
-                                cardsBySetAndNumber[setAbbr to token]?.let { matched ->
-                                    cardByProductIdFallback[product.productId] = matched
+                                val candidates = cardsBySetAndNumber[setAbbr to token]
+                                if (!candidates.isNullOrEmpty()) {
+                                    pickBestFallbackCandidate(product, candidates)?.let { matched ->
+                                        cardByProductIdFallback[product.productId] = matched
+                                    }
                                 }
                             }
                         }
@@ -170,6 +173,31 @@ class TcgcsvPriceDataSource(
         }
 
         results
+    }
+
+    private fun pickBestFallbackCandidate(
+        product: TcgcsvProductDto,
+        candidates: List<CardEntity>
+    ): CardEntity? {
+        if (candidates.size == 1) return candidates.first()
+        val prodName = product.name.trim()
+        val prodClean = product.cleanName.trim()
+        val prodSig = prodName.contains("Signature", ignoreCase = true)
+        val prodAlt = prodName.contains("Alternate Art", ignoreCase = true)
+        val prodOver = prodName.contains("Overnumbered", ignoreCase = true)
+
+        return candidates.firstOrNull {
+            it.name.equals(prodName, ignoreCase = true)
+        } ?: candidates.firstOrNull {
+            prodClean.isNotEmpty() && it.cleanName.equals(prodClean, ignoreCase = true) &&
+                it.isSignature == prodSig &&
+                it.isAlternateArt == prodAlt &&
+                it.isOvernumbered == prodOver
+        } ?: candidates.firstOrNull {
+            it.isSignature == prodSig &&
+                it.isAlternateArt == prodAlt &&
+                it.isOvernumbered == prodOver
+        } ?: candidates.firstOrNull()
     }
 
     companion object {

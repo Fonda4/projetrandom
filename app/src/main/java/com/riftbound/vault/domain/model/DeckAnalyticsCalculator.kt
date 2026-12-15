@@ -26,13 +26,15 @@ data class RiftboundDeckGuidelines(
     val runeCount: Int,
     val battlefieldCount: Int,
     val legendCount: Int,
-    val championCount: Int
+    val championCount: Int,
+    val sideDeckCount: Int = 0
 ) {
     companion object {
         const val RECOMMENDED_MAIN_MIN = 40
         const val RECOMMENDED_RUNES = 12
         const val RECOMMENDED_BATTLEFIELDS = 3
         const val RECOMMENDED_LEGENDS = 1
+        const val RECOMMENDED_PLAYSET_MAX = 3
     }
 }
 
@@ -43,7 +45,10 @@ data class DeckAnalytics(
     val typeCounts: List<LabeledCount>,
     val guidelines: RiftboundDeckGuidelines,
     val completionRatio: Float,
-    val dominantDomains: List<String>
+    val dominantDomains: List<String>,
+    val totalDeckCopies: Int = 0,
+    val totalPowerPips: Int = 0,
+    val informationalWarnings: List<String> = emptyList()
 )
 
 data class CollectionAnalytics(
@@ -60,9 +65,30 @@ object DeckAnalyticsCalculator {
         cards: List<CardWithCollection>,
         ownedUniqueCount: Int
     ): DeckAnalytics {
+        val entries = cards.map { item ->
+            DeckCardEntry(
+                item = item,
+                quantity = 1,
+                zone = DeckZone.inferForCard(item.card)
+            )
+        }
+        return computeDeckAnalyticsForEntries(
+            entries = entries,
+            ownedNeededUnits = ownedUniqueCount,
+            deckFormat = DeckFormat.SINGLETON
+        )
+    }
+
+    fun computeDeckAnalyticsForEntries(
+        entries: List<DeckCardEntry>,
+        ownedNeededUnits: Int,
+        deckFormat: DeckFormat = DeckFormat.SINGLETON
+    ): DeckAnalytics {
         val energyCounts = IntArray(ENERGY_LABELS.size)
         var energySum = 0
         var energyCardCount = 0
+        var totalPowerPips = 0
+        var totalCopies = 0
 
         val domainMap = LinkedHashMap<String, Int>()
         val typeMap = LinkedHashMap<String, Int>()
@@ -72,68 +98,63 @@ object DeckAnalyticsCalculator {
         var battlefieldCount = 0
         var legendCount = 0
         var championCount = 0
+        var sideDeckCount = 0
 
-        for (item in cards) {
-            val card = item.card
-            val normalizedType = card.cardType.trim().lowercase()
-            val normalizedSuper = card.supertype?.trim()?.lowercase().orEmpty()
+        val copiesByBaseName = LinkedHashMap<String, Int>()
+        val runeBaseNames = HashSet<String>()
 
-            // Type counts & informational Riftbound buckets
-            val displayType = when {
-                normalizedType.contains("legend") -> {
-                    legendCount++
-                    "Legend"
-                }
-                normalizedType.contains("battlefield") -> {
-                    battlefieldCount++
-                    "Battlefield"
-                }
-                normalizedType.contains("rune") -> {
-                    runeCount++
-                    "Rune"
-                }
-                normalizedSuper.contains("champion") || normalizedType.contains("champion") -> {
-                    championCount++
-                    mainDeckCount++
-                    "Champion"
-                }
-                normalizedType.contains("unit") -> {
-                    mainDeckCount++
-                    "Unit"
-                }
-                normalizedType.contains("spell") -> {
-                    mainDeckCount++
-                    "Spell"
-                }
-                normalizedType.contains("gear") -> {
-                    mainDeckCount++
-                    "Gear"
-                }
-                else -> {
-                    mainDeckCount++
-                    card.cardType.ifBlank { "Autre" }
-                }
+        for (entry in entries) {
+            val qty = entry.quantity.coerceAtLeast(1)
+            totalCopies += qty
+            val card = entry.item.card
+            val displayType = card.normalizedCardType
+
+            if (displayType == "Rune") {
+                runeBaseNames.add(card.baseCardName)
+            } else {
+                copiesByBaseName[card.baseCardName] = (copiesByBaseName[card.baseCardName] ?: 0) + qty
             }
-            typeMap[displayType] = (typeMap[displayType] ?: 0) + 1
 
-            // Domains
+            if (entry.zone == DeckZone.SIDE) {
+                sideDeckCount += qty
+            } else {
+                when (entry.zone) {
+                    DeckZone.LEGEND -> legendCount += qty
+                    DeckZone.BATTLEFIELDS -> battlefieldCount += qty
+                    DeckZone.RUNES -> runeCount += qty
+                    DeckZone.CHAMPION -> {
+                        championCount += qty
+                        mainDeckCount += qty
+                    }
+                    DeckZone.MAIN -> {
+                        if (displayType == "Champion") championCount += qty
+                        mainDeckCount += qty
+                    }
+                    DeckZone.SIDE -> Unit
+                }
+                typeMap[displayType] = (typeMap[displayType] ?: 0) + qty
+            }
+
             for (rawDomain in card.domains) {
                 val clean = rawDomain.trim()
                 if (clean.isNotEmpty()) {
-                    domainMap[clean] = (domainMap[clean] ?: 0) + 1
+                    domainMap[clean] = (domainMap[clean] ?: 0) + qty
                 }
             }
 
-            // Energy curve (exclude Runes, Legends, and Battlefields when energy is null or not applicable)
+            val power = card.power
+            if (power != null && power > 0 && entry.zone != DeckZone.SIDE) {
+                totalPowerPips += power * qty
+            }
+
             val energy = card.energy
-            val isNonCurveZone = normalizedType.contains("rune") ||
-                normalizedType.contains("battlefield") ||
-                normalizedType.contains("legend")
-            if (energy != null && energy >= 0 && !isNonCurveZone) {
+            val isCurveZone = entry.zone == DeckZone.MAIN || entry.zone == DeckZone.CHAMPION
+            val isNonCurveType = displayType == "Rune" || displayType == "Battlefield" || displayType == "Legend"
+            if (energy != null && energy >= 0 && isCurveZone && !isNonCurveType) {
                 val bucketIdx = energy.coerceAtMost(7)
-                energyCounts[bucketIdx]++
-                energySum += energy
-                energyCardCount++
+                energyCounts[bucketIdx] += qty
+                energySum += energy * qty
+                energyCardCount += qty
             }
         }
 
@@ -149,7 +170,36 @@ object DeckAnalyticsCalculator {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .map { LabeledCount(it.key, it.value) }
 
-        val completion = if (cards.isEmpty()) 0f else (ownedUniqueCount.toFloat() / cards.size.toFloat()).coerceIn(0f, 1f)
+        val completion = if (totalCopies <= 0) {
+            0f
+        } else {
+            (ownedNeededUnits.toFloat() / totalCopies.toFloat()).coerceIn(0f, 1f)
+        }
+
+        val warnings = if (deckFormat == DeckFormat.CONSTRUCTED && totalCopies > 0) {
+            buildList {
+                if (legendCount != RiftboundDeckGuidelines.RECOMMENDED_LEGENDS) {
+                    add("Repère Riftbound : $legendCount/${RiftboundDeckGuidelines.RECOMMENDED_LEGENDS} Legend.")
+                }
+                if (mainDeckCount < RiftboundDeckGuidelines.RECOMMENDED_MAIN_MIN) {
+                    add("Main Deck : $mainDeckCount/${RiftboundDeckGuidelines.RECOMMENDED_MAIN_MIN} cartes minimum.")
+                }
+                if (runeCount != RiftboundDeckGuidelines.RECOMMENDED_RUNES) {
+                    add("Runes : $runeCount/${RiftboundDeckGuidelines.RECOMMENDED_RUNES} recommandées.")
+                }
+                if (battlefieldCount != RiftboundDeckGuidelines.RECOMMENDED_BATTLEFIELDS) {
+                    add("Battlefields : $battlefieldCount/${RiftboundDeckGuidelines.RECOMMENDED_BATTLEFIELDS} recommandés.")
+                }
+                val overPlayset = copiesByBaseName.entries.firstOrNull { (base, count) ->
+                    base !in runeBaseNames && count > RiftboundDeckGuidelines.RECOMMENDED_PLAYSET_MAX
+                }
+                if (overPlayset != null) {
+                    add("Playset : >${RiftboundDeckGuidelines.RECOMMENDED_PLAYSET_MAX} exemplaires d'une même carte.")
+                }
+            }
+        } else {
+            emptyList()
+        }
 
         return DeckAnalytics(
             energyCurve = energyCurve,
@@ -161,10 +211,14 @@ object DeckAnalyticsCalculator {
                 runeCount = runeCount,
                 battlefieldCount = battlefieldCount,
                 legendCount = legendCount,
-                championCount = championCount
+                championCount = championCount,
+                sideDeckCount = sideDeckCount
             ),
             completionRatio = completion,
-            dominantDomains = sortedDomains.take(2).map { it.label }
+            dominantDomains = sortedDomains.take(2).map { it.label },
+            totalDeckCopies = totalCopies,
+            totalPowerPips = totalPowerPips,
+            informationalWarnings = warnings
         )
     }
 

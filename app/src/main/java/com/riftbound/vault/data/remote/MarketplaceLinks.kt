@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.net.toUri
 import com.riftbound.vault.domain.model.ResalePrice
 import com.riftbound.vault.domain.model.RiftCard
+import com.riftbound.vault.domain.model.RiftSet
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -14,9 +15,14 @@ object MarketplaceLinks {
     private val NUMERIC_ID_REGEX = Regex("^\\d+$")
     private val ALLOWED_DOMAINS = setOf("tcgplayer.com", "cardmarket.com")
 
-    fun cardmarketSearchUrl(card: RiftCard): String {
+    fun cardmarketSearchUrl(card: RiftCard, set: RiftSet? = null): String {
         val encoded = URLEncoder.encode(card.cleanName, StandardCharsets.UTF_8.toString())
-        return "https://www.cardmarket.com/en/Riftbound/Products/Search?searchString=$encoded"
+        val expansionId = set?.cardmarketIds?.firstOrNull { NUMERIC_ID_REGEX.matches(it) }
+        return if (expansionId != null) {
+            "https://www.cardmarket.com/en/Riftbound/Products/Singles?idExpansion=$expansionId&searchString=$encoded"
+        } else {
+            "https://www.cardmarket.com/en/Riftbound/Products/Search?searchString=$encoded"
+        }
     }
 
     fun tcgplayerUrl(card: RiftCard, prices: List<ResalePrice>): String {

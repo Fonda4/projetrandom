@@ -5,14 +5,37 @@ import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
+import com.riftbound.vault.data.local.entity.PortfolioSnapshotEntity
+import com.riftbound.vault.data.local.entity.PriceHistoryEntity
+import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
 import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
+import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
+import com.riftbound.vault.domain.model.PriceHistoryPoint
 import com.riftbound.vault.domain.model.ResalePrice
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftDeck
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.WatchlistAlert
+import com.riftbound.vault.domain.model.WatchlistDirection
+
+private fun splitPipeTokens(csv: String): List<String> {
+    if (csv.isEmpty()) return emptyList()
+    val out = ArrayList<String>(4)
+    var start = 0
+    while (start <= csv.length) {
+        val bar = csv.indexOf('|', start)
+        val end = if (bar == -1) csv.length else bar
+        val token = csv.substring(start, end).trim()
+        if (token.isNotEmpty()) out.add(token)
+        if (bar == -1) break
+        start = bar + 1
+    }
+    return out
+}
 
 fun CardSetEntity.toDomain(): RiftSet = RiftSet(
     id = id,
@@ -22,8 +45,7 @@ fun CardSetEntity.toDomain(): RiftSet = RiftSet(
     tcgplayerGroupId = tcgplayerGroupId,
     cardmarketIds = cardmarketIdsCsv
         ?.split(",")
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() }
+        ?.mapNotNull { it.trim().takeIf(String::isNotEmpty) }
         ?: emptyList(),
     publishedOn = publishedOn
 )
@@ -40,8 +62,8 @@ fun CardEntity.toDomain(): RiftCard = RiftCard(
     rarity = rarity,
     cardType = cardType,
     supertype = supertype,
-    domains = domainsCsv.split("|").map { it.trim() }.filter { it.isNotEmpty() },
-    tags = tagsCsv.split("|").map { it.trim() }.filter { it.isNotEmpty() },
+    domains = splitPipeTokens(domainsCsv),
+    tags = splitPipeTokens(tagsCsv),
     energy = energy,
     might = might,
     power = power,
@@ -103,5 +125,33 @@ fun DeckEntity.toDomain(): RiftDeck = RiftDeck(
     isGeneral = isGeneral,
     uniqueByCardName = uniqueByCardName,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    deckFormat = DeckFormat.fromId(deckFormat)
+)
+
+fun PriceHistoryEntity.toDomain(): PriceHistoryPoint = PriceHistoryPoint(
+    cardId = cardId,
+    printing = CardPrinting.fromString(printing),
+    dayEpoch = dayEpoch,
+    currency = currency,
+    marketPrice = marketPrice,
+    lowPrice = lowPrice
+)
+
+fun PortfolioSnapshotEntity.toDomain(): PortfolioSnapshotPoint = PortfolioSnapshotPoint(
+    dayEpoch = dayEpoch,
+    currency = currency,
+    estimatedTotalValue = estimatedTotalValue,
+    totalInvestedValue = totalInvestedValue,
+    totalCopies = totalCopies
+)
+
+fun WatchlistAlertEntity.toDomain(): WatchlistAlert = WatchlistAlert(
+    cardId = cardId,
+    printing = CardPrinting.fromString(printing),
+    targetPrice = targetPrice,
+    currency = currency,
+    direction = WatchlistDirection.fromId(direction),
+    enabled = enabled,
+    lastTriggeredAt = lastTriggeredAt
 )

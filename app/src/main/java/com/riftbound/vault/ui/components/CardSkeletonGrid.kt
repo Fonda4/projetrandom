@@ -26,20 +26,25 @@ import androidx.compose.ui.unit.dp
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.HextechSurfaceHigh
 import com.riftbound.vault.ui.theme.HextechSurfaceVariant
+import com.valentinilk.shimmer.Shimmer
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
 
 @Composable
 fun CardSkeletonGridItem(
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    sharedShimmer: Shimmer? = null
 ) {
+    val activeShimmer = sharedShimmer ?: rememberShimmer(shimmerBounds = ShimmerBounds.Window)
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
-            .shimmer()
+            .shimmer(activeShimmer)
     ) {
         Column {
             Box(
@@ -90,7 +95,8 @@ fun CardSkeletonGridItem(
 fun LazyGridScope.cardSkeletonItems(
     count: Int = 8,
     compact: Boolean = false,
-    progressText: String? = null
+    progressText: String? = null,
+    sharedShimmer: Shimmer? = null
 ) {
     if (!progressText.isNullOrBlank()) {
         item(key = "skeleton_caption", span = { GridItemSpan(maxLineSpan) }, contentType = "skeleton_caption") {
@@ -105,6 +111,7 @@ fun LazyGridScope.cardSkeletonItems(
     items(count = count, key = { idx -> "skeleton_card_$idx" }, contentType = { "skeleton_card" }) {
         CardSkeletonGridItem(
             compact = compact,
+            sharedShimmer = sharedShimmer,
             modifier = Modifier.padding(horizontal = if (compact) 2.dp else 8.dp)
         )
     }

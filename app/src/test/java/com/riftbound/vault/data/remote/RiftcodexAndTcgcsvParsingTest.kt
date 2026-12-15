@@ -308,10 +308,98 @@ class RiftcodexAndTcgcsvParsingTest {
 
         val ahri = payload.cards.first { it.tcgplayerId == "732651" }
         assertEquals("https://tcgplayer-cdn.tcgplayer.com/product/732651_in_1000x1000.jpg", ahri.imageUrl)
-        assertTrue(ahri.isSignature)
+        assertFalse(ahri.isSignature)
         assertTrue(ahri.isOvernumbered)
         assertEquals("Calm|Mind", ahri.domainsCsv)
         assertEquals("Give it -1 Might.\nUse once.", ahri.rulesPlain)
         assertFalse(payload.cards.any { it.tcgplayerId == "732650" })
+    }
+
+    @Test
+    fun `HybridCatalogDataSource performs per-card merge on known sets and enriches missing tcgplayerIds`() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/tcgplayer/89/groups" -> MockResponse().setBody(
+                        """
+                        {
+                          "success": true,
+                          "results": [
+                            { "groupId": 24560, "name": "Unleashed", "abbreviation": "UNL", "categoryId": 89 },
+                            { "groupId": 24999, "name": "Vendetta", "abbreviation": "VEN", "categoryId": 89 }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    "/tcgplayer/89/24560/products" -> MockResponse().setBody(
+                        """
+                        {
+                          "success": true,
+                          "results": [
+                            {
+                              "productId": 685592,
+                              "name": "Bewitching Spirit",
+                              "cleanName": "Bewitching Spirit",
+                              "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/685592_200w.jpg",
+                              "extendedData": [{ "name": "Number", "value": "121/219" }, { "name": "Rarity", "value": "Common" }, { "name": "Card Type", "value": "Unit" }]
+                            },
+                            {
+                              "productId": 799999,
+                              "name": "Unleashed Promo (Signature)",
+                              "cleanName": "Unleashed Promo Signature",
+                              "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/799999_200w.jpg",
+                              "extendedData": [{ "name": "Number", "value": "250*/219" }, { "name": "Rarity", "value": "Signature" }, { "name": "Card Type", "value": "Unit" }]
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    "/tcgplayer/89/24999/products" -> MockResponse().setBody(
+                        """
+                        {
+                          "success": true,
+                          "results": [
+                            {
+                              "productId": 888001,
+                              "name": "Venom Strike",
+                              "cleanName": "Venom Strike",
+                              "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/888001_200w.jpg",
+                              "extendedData": [{ "name": "Number", "value": "001/180" }, { "name": "Rarity", "value": "Rare" }, { "name": "Card Type", "value": "Spell" }]
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val fakePrimary = object : CatalogDataSource {
+            override suspend fun fetchSets() = listOf(
+                CardSetEntity("s1", "UNL", "Unleashed", 280, "24560", null, null),
+                CardSetEntity("s2", "VEN", "Vendetta", 180, null, null, null)
+            )
+            override suspend fun fetchAllCards(onProgress: ((Int, Int) -> Unit)?) = listOf(
+                CardEntity("c1", "unl-121-219", "685592", "UNL", "Unleashed", 121, "Bewitching Spirit", "Bewitching Spirit", "Common", "Unit", null, "Chaos", "", 3, 2, null, null, null, "", null, "portrait", false, false, false, null),
+                CardEntity("c2", "ven-001-180", null, "VEN", "Vendetta", 1, "Venom Strike", "Venom Strike", "Rare", "Spell", null, "Chaos", "", 2, null, null, null, null, "", null, "portrait", false, false, false, null)
+            )
+        }
+
+        val hybrid = HybridCatalogDataSource(
+            primary = fakePrimary,
+            http = http,
+            tcgcsvBaseUrl = server.url("").toString().trimEnd('/')
+        )
+        val payload = hybrid.fetchCatalog()
+
+        // Existing UNL + VEN + extra missing UNL Promo = 3 cards total without duplicating Bewitching Spirit
+        assertEquals(3, payload.cards.size)
+        val enrichedVen = payload.cards.first { it.id == "c2" }
+        assertEquals("888001", enrichedVen.tcgplayerId)
+        val extraPromo = payload.cards.first { it.tcgplayerId == "799999" }
+        assertTrue(extraPromo.isSignature)
+        val venSet = payload.sets.first { it.setId == "VEN" }
+        assertEquals("24999", venSet.tcgplayerGroupId)
     }
 }

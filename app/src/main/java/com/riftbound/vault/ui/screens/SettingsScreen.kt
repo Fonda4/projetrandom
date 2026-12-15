@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,16 +43,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.os.ConfigurationCompat
 import com.riftbound.vault.R
 import com.riftbound.vault.data.local.ProxyConfigValidator
 import com.riftbound.vault.data.local.SafeJsonFileReader
@@ -58,13 +63,17 @@ import com.riftbound.vault.data.remote.suspendRunCatching
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.domain.model.ValuationBasis
 import com.riftbound.vault.ui.components.SyncStatusBanner
 import com.riftbound.vault.ui.components.formatTimestamp
 import com.riftbound.vault.ui.theme.HextechGold
+import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.theme.RunicTeal
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 import kotlinx.coroutines.launch
+import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
@@ -81,17 +90,26 @@ fun SettingsScreen(
     onNotifyMessage: (message: String, isError: Boolean) -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
+    isOnline: Boolean = true,
+    onSelectValuationBasis: (ValuationBasis) -> Unit = {},
+    onSetManualFxRate: (String) -> Unit = {},
+    onResetManualFxRate: () -> Unit = {},
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
 
     var selectedMode by remember { mutableStateOf(preferences.priceSourceMode) }
     var proxyUrl by remember { mutableStateOf(preferences.customProxyBaseUrl) }
     var proxyApiKey by remember { mutableStateOf(preferences.customProxyApiKey) }
     var showApiKey by rememberSaveable { mutableStateOf(false) }
     var showAdvancedImport by rememberSaveable { mutableStateOf(false) }
+    var showFxDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(
         preferences.priceSourceMode,
@@ -104,13 +122,19 @@ fun SettingsScreen(
     }
 
     val proxyUrlError = remember(proxyUrl, selectedMode) {
-        if (selectedMode == PriceSourceMode.CUSTOM_PROXY && proxyUrl.isNotBlank()) {
+        if (selectedMode == PriceSourceMode.CUSTOM_PROXY && proxyUrl.isBlank()) {
+            "Saisissez l'URL HTTPS de votre proxy."
+        } else if (selectedMode == PriceSourceMode.CUSTOM_PROXY && proxyUrl.isNotBlank()) {
             runCatching { ProxyConfigValidator.validateBaseUrl(proxyUrl) }
                 .exceptionOrNull()?.localizedMessage
         } else {
             null
         }
     }
+
+    val hasUnsavedProxyChanges = selectedMode != preferences.priceSourceMode ||
+        proxyUrl.trim().trimEnd('/') != preferences.customProxyBaseUrl ||
+        proxyApiKey.trim() != preferences.customProxyApiKey
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -181,11 +205,14 @@ fun SettingsScreen(
                 .padding(top = topContentPadding, bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SyncStatusBanner(syncState = syncState, onDismiss = onDismissBanner)
+            SyncStatusBanner(syncState = syncState, onDismiss = onDismissBanner, isOnline = isOnline)
 
-            // Currency
-            SettingsCard(title = "DEVISE D'AFFICHAGE") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Currency & Valuation Basis
+            SettingsCard(title = "DEVISE, CHANGE & VALORISATION") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     CurrencyPreference.entries.forEach { currency ->
                         FilterChip(
                             selected = preferences.currency == currency,
@@ -194,17 +221,54 @@ fun SettingsScreen(
                         )
                     }
                 }
-                val locale = LocalLocale.current.platformLocale
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "1 USD = ${String.format(locale, "%.4f", preferences.eurPerUsdRate)} EUR" +
+                                if (preferences.manualFxOverride) " (manuel)" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "MàJ taux : ${formatTimestamp(preferences.lastFxSyncAt.takeIf { it > 0L }, locale)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { showFxDialog = true }) {
+                        Text("Régler taux")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Taux appliqué pour les prix convertis (~) : 1 USD = ${String.format(locale, "%.4f", preferences.eurPerUsdRate)} EUR",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Base de calcul du portefeuille",
+                    style = MaterialTheme.typography.labelMedium
                 )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ValuationBasis.entries.forEach { basis ->
+                        FilterChip(
+                            selected = preferences.valuationBasis == basis,
+                            onClick = { onSelectValuationBasis(basis) },
+                            label = { Text(basis.label) }
+                        )
+                    }
+                }
             }
 
             // Default Card Language
             SettingsCard(title = "LANGUE PAR DÉFAUT DES CARTES") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     CardLanguage.entries.forEach { lang ->
                         FilterChip(
                             selected = preferences.defaultCardLanguage == lang,
@@ -223,11 +287,11 @@ fun SettingsScreen(
             // Sync & Cache
             SettingsCard(title = "SYNCHRONISATION & CACHE HORS-LIGNE") {
                 Text(
-                    text = "Catalogue des cartes : ${formatTimestamp(preferences.lastCatalogSyncAt.takeIf { it > 0L })}",
+                    text = "Catalogue des cartes : ${formatTimestamp(preferences.lastCatalogSyncAt.takeIf { it > 0L }, locale)}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = "Dernière mise à jour des prix : ${formatTimestamp(preferences.lastPriceSyncAt.takeIf { it > 0L })}",
+                    text = "Dernière mise à jour des prix : ${formatTimestamp(preferences.lastPriceSyncAt.takeIf { it > 0L }, locale)}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -262,12 +326,17 @@ fun SettingsScreen(
 
             // Price Source & Advanced Manual Import
             SettingsCard(title = "SOURCE DES PRIX DE REVENTE") {
-                PriceSourceMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = selectedMode == mode,
-                        onClick = { selectedMode = mode },
-                        label = { Text(mode.label) }
-                    )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PriceSourceMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = selectedMode == mode,
+                            onClick = { selectedMode = mode },
+                            label = { Text(mode.label) }
+                        )
+                    }
                 }
 
                 if (selectedMode == PriceSourceMode.CUSTOM_PROXY) {
@@ -310,9 +379,18 @@ fun SettingsScreen(
                     )
                 }
 
+                if (hasUnsavedProxyChanges) {
+                    Text(
+                        text = "Modifications non enregistrées",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HextechGoldLight
+                    )
+                }
+
                 Button(
                     onClick = { onSavePriceSource(selectedMode, proxyUrl, proxyApiKey) },
-                    enabled = proxyUrlError == null,
+                    enabled = proxyUrlError == null && hasUnsavedProxyChanges,
                     colors = ButtonDefaults.buttonColors(containerColor = RunicTeal),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -330,7 +408,7 @@ fun SettingsScreen(
                     Text(
                         text = "Avancé : import manuel de cotations",
                         style = MaterialTheme.typography.labelMedium,
-                        color = HextechGold
+                        color = HextechGoldLight
                     )
                     TextButton(onClick = { showAdvancedImport = !showAdvancedImport }) {
                         Text(if (showAdvancedImport) "Masquer" else "Afficher")
@@ -386,12 +464,62 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Données de catalogue, cours de marché et taux de change issus de Riftcodex, TCGCSV (TCGplayer) et Frankfurter (BCE).",
+                    text = "Données de catalogue, cours de marché et taux de change issus de Riftcodex, TCGCSV (TCGplayer), Frankfurter (BCE) et ExchangeRate-API.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+
+    if (showFxDialog) {
+        var rateInput by remember { mutableStateOf(preferences.eurPerUsdRate.toString()) }
+        AlertDialog(
+            onDismissRequest = { showFxDialog = false },
+            title = { Text("Taux de change USD → EUR") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Saisissez un taux personnalisé ou rétablissez la mise à jour automatique.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = rateInput,
+                        onValueChange = { rateInput = it },
+                        label = { Text("1 USD en EUR (ex. 0.92)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSetManualFxRate(rateInput)
+                        showFxDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                ) {
+                    Text("Appliquer")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (preferences.manualFxOverride) {
+                        TextButton(
+                            onClick = {
+                                onResetManualFxRate()
+                                showFxDialog = false
+                            }
+                        ) {
+                            Text("Auto")
+                        }
+                    }
+                    TextButton(onClick = { showFxDialog = false }) { Text("Fermer") }
+                }
+            }
+        )
     }
 }
 
@@ -417,7 +545,7 @@ private fun SettingsCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = HextechGold,
+                color = HextechGoldLight,
                 modifier = Modifier.semantics { heading() }
             )
             content()

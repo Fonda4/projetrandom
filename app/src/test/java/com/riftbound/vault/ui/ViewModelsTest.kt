@@ -195,4 +195,37 @@ class ViewModelsTest {
         assertTrue(Regex("^[A-Za-z0-9_-]{1,64}$").matches(imported.id))
         assertTrue(!imported.id.contains("/") && !imported.id.contains("?"))
     }
+
+    @Test
+    fun `MainViewModel supports bulk selection and quick booster number entry`() = runBlocking {
+        val c1 = CardEntity("c1", "ogn-012", "1012", "OGN", "Origins", 12, "Garen", "Garen", "Rare", "Champion", "Champion", "Order", "", 5, 5, 1, null, null, "", null, "portrait", false, false, false, null)
+        val c2 = CardEntity("c2", "ogn-045", "1045", "OGN", "Origins", 45, "Lux", "Lux", "Rare", "Champion", "Champion", "Mind", "", 4, 4, 1, null, null, "", null, "portrait", false, false, false, null)
+        db.catalogDao().upsertCards(listOf(c1, c2))
+
+        val vm = MainViewModel(repo, imagePrefetcher = null, autoBootstrap = false)
+        withTimeout(5_000) { vm.catalogCards.first { it.size == 2 } }
+
+        val addedCount = vm.quickAddBoosterCardNumbers("OGN", "12, 045")
+        assertEquals(2, addedCount)
+        val updated = withTimeout(5_000) { vm.collectionCards.first { it.size == 2 } }
+        assertEquals(setOf("c1", "c2"), updated.map { it.card.id }.toSet())
+
+        // Regression test: even when Catalog filter hides owned cards & switches set, booster quick-add uses unfiltered catalog
+        vm.updateCatalogFilter { it.copy(selectedSetIds = setOf("SFD"), ownershipFilter = OwnershipFilter.MISSING) }
+        withTimeout(5_000) { vm.catalogCards.first { it.isEmpty() } }
+        val addedWhileFiltered = vm.quickAddBoosterCardNumbers("OGN", "12")
+        assertEquals(1, addedWhileFiltered)
+        val c1Updated = withTimeout(5_000) {
+            vm.collectionCards.first { list -> list.firstOrNull { it.card.id == "c1" }?.totalQuantity == 2 }
+        }
+        assertEquals(2, c1Updated.first { it.card.id == "c1" }.totalQuantity)
+
+        vm.toggleCardSelection("c1")
+        vm.toggleCardSelection("c2")
+        vm.bulkAdjustSelected(delta = +1)
+        val doubled = withTimeout(5_000) {
+            vm.collectionCards.first { list -> list.size == 2 && list.all { it.totalQuantity >= 2 } && list.first { it.card.id == "c1" }.totalQuantity == 3 }
+        }
+        assertEquals(3, doubled.first { it.card.id == "c1" }.totalQuantity)
+    }
 }

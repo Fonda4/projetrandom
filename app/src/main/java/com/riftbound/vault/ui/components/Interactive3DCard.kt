@@ -5,10 +5,10 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Build
+import android.hardware.display.DisplayManager
 import android.provider.Settings
+import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,8 +51,25 @@ import coil3.compose.AsyncImage
 import com.riftbound.vault.ui.theme.FoilPurple
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.RunicTeal
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+private val HOLO_REFLECTION_COLORS = listOf(
+    Color.Transparent,
+    RunicTeal.copy(alpha = 0.72f),
+    HextechGold,
+    FoilPurple.copy(alpha = 0.90f),
+    Color.White.copy(alpha = 0.82f),
+    Color.Transparent
+)
+
+private val SHEEN_REFLECTION_COLORS = listOf(
+    Color.Transparent,
+    Color.White,
+    Color.Transparent
+)
 
 enum class Card3DDragMode {
     /** Horizontal-only tilt so vertical scroll containers remain unobstructed. */
@@ -80,6 +99,7 @@ fun Interactive3DCard(
     overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
@@ -89,6 +109,10 @@ fun Interactive3DCard(
         runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
         }.getOrDefault(true)
+    }
+
+    val cachedRotation = remember(context, configuration.orientation) {
+        readDisplayRotation(context)
     }
 
     val rotX = remember { Animatable(0f) }
@@ -101,6 +125,18 @@ fun Interactive3DCard(
             var touchY = 0f
             var gyroX = 0f
             var gyroY = 0f
+        }
+    }
+
+    val gyroChannel = remember { Channel<Pair<Float, Float>>(Channel.CONFLATED) }
+
+    LaunchedEffect(Unit) {
+        for ((targetX, targetY) in gyroChannel) {
+            if (!gyroState.isDragging) {
+                rotX.snapTo(rotX.value + (targetX - rotX.value) * 0.28f)
+                rotY.snapTo(rotY.value + (targetY - rotY.value) * 0.28f)
+                delay(16L)
+            }
         }
     }
 
@@ -134,7 +170,7 @@ fun Interactive3DCard(
         }
     }
 
-    DisposableEffect(context, lifecycleOwner, enableGyroscope, animationsEnabled, maxTiltDegrees) {
+    DisposableEffect(context, lifecycleOwner, enableGyroscope, animationsEnabled, maxTiltDegrees, cachedRotation) {
         if (!enableGyroscope || !animationsEnabled) {
             onDispose { }
         } else {
@@ -165,7 +201,7 @@ fun Interactive3DCard(
                         Sensor.TYPE_GAME_ROTATION_VECTOR,
                         Sensor.TYPE_ROTATION_VECTOR -> {
                             SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                            val remapped = remapForDisplayRotation(context, rotationMatrix, remappedMatrix)
+                            val remapped = remapForDisplayRotation(cachedRotation, rotationMatrix, remappedMatrix)
                             SensorManager.getOrientation(remapped, orientation)
                             val pitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat()
                             val rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
@@ -192,14 +228,11 @@ fun Interactive3DCard(
                         else -> return
                     }
 
-                    // Deadzone to prevent sensor jitter & unnecessary draws
-                    if (abs(newX - gyroState.gyroX) > 0.2f || abs(newY - gyroState.gyroY) > 0.2f) {
+                    // Deadzone + conflated channel eliminate per-event coroutine spawning
+                    if (abs(newX - gyroState.gyroX) > 0.25f || abs(newY - gyroState.gyroY) > 0.25f) {
                         gyroState.gyroX = newX
                         gyroState.gyroY = newY
-                        scope.launch {
-                            rotX.snapTo(rotX.value + (newX - rotX.value) * 0.28f)
-                            rotY.snapTo(rotY.value + (newY - rotY.value) * 0.28f)
-                        }
+                        gyroChannel.trySend(newX to newY)
                     }
                 }
 
@@ -348,31 +381,22 @@ fun Interactive3DCard(
                     val holoAlpha = 0.08f + tiltMagnitude * 0.24f
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                RunicTeal.copy(alpha = holoAlpha * 0.7f),
-                                HextechGold.copy(alpha = holoAlpha),
-                                FoilPurple.copy(alpha = holoAlpha * 0.9f),
-                                Color.White.copy(alpha = holoAlpha * 0.8f),
-                                Color.Transparent
-                            ),
+                            colors = HOLO_REFLECTION_COLORS,
                             start = start,
                             end = end
                         ),
+                        alpha = holoAlpha,
                         blendMode = BlendMode.Screen
                     )
                 } else {
                     val sheenAlpha = 0.03f + tiltMagnitude * 0.16f
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = sheenAlpha),
-                                Color.Transparent
-                            ),
+                            colors = SHEEN_REFLECTION_COLORS,
                             start = start,
                             end = end
                         ),
+                        alpha = sheenAlpha,
                         blendMode = BlendMode.Screen
                     )
                 }
@@ -397,20 +421,18 @@ private fun wrapAngleDegrees(angle: Float): Float {
     return a - 180f
 }
 
+private fun readDisplayRotation(context: Context): Int {
+    return runCatching {
+        val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+    }.getOrNull() ?: Surface.ROTATION_0
+}
+
 private fun remapForDisplayRotation(
-    context: Context,
+    rotation: Int,
     inMatrix: FloatArray,
     outMatrix: FloatArray
 ): FloatArray {
-    @Suppress("DEPRECATION")
-    val rotation = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.display?.rotation
-        } else {
-            (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation
-        }
-    }.getOrNull() ?: Surface.ROTATION_0
-
     val ok = when (rotation) {
         Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(
             inMatrix, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, outMatrix

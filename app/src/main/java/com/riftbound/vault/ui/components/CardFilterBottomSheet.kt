@@ -173,11 +173,11 @@ fun CardFilterBottomSheet(
                                 val isSelected = filter.selectedDomains.any { it.equals(domain, ignoreCase = true) }
                                 val style = ArcaneDomainPalette.forDomain(domain)
                                 Surface(
-                                    color = if (isSelected) style.primary.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    color = if (isSelected) style.surfaceTop else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                     shape = RoundedCornerShape(999.dp),
                                     border = BorderStroke(
                                         width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) style.glow else style.primary.copy(alpha = 0.35f)
+                                        color = if (isSelected) style.glow else style.primary.copy(alpha = 0.4f)
                                     ),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -296,7 +296,103 @@ fun CardFilterBottomSheet(
                     }
                 }
 
-                // 4. Rarities
+                // 4. Power & Might (Puissance)
+                FilterSection(title = "COÛT POWER & PUISSANCE (MIGHT)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(0, 1, 2, 3).forEach { bucket ->
+                            val isSelected = bucket in filter.selectedPowers
+                            val label = if (bucket == 3) "3+" else "$bucket"
+                            val spoken = if (bucket == 3) "Power 3 ou plus" else "Power $bucket"
+                            Surface(
+                                color = if (isSelected) Color(0xFF103837) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) RunicTeal else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .semantics { contentDescription = spoken }
+                                    .toggleable(
+                                        value = isSelected,
+                                        role = Role.Checkbox,
+                                        onValueChange = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onFilterChange { it.togglePower(bucket) }
+                                        }
+                                    )
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "⚡ $label",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) RunicTeal else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val mightPresets = listOf(
+                            Triple("Might 0–2", 0, 2),
+                            Triple("Might 2+", 2, null),
+                            Triple("Might 4+", 4, null),
+                            Triple("Might 6+", 6, null)
+                        )
+                        mightPresets.forEach { (label, minM, maxM) ->
+                            val isSelected = filter.minMight == minM && filter.maxMight == maxM
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onFilterChange {
+                                        if (isSelected) it.withMightBounds(null, null) else it.withMightBounds(minM, maxM)
+                                    }
+                                },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF332709),
+                                    selectedLabelColor = HextechGoldLight
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // 5. Keywords
+                FilterSection(title = "MOTS-CLÉS (RÈGLES)") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CardFilterEngine.CANONICAL_KEYWORDS.forEach { keyword ->
+                            val isSelected = filter.selectedKeywords.any { it.equals(keyword, ignoreCase = true) }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onFilterChange { it.toggleKeyword(keyword) }
+                                },
+                                label = { Text(keyword) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF28124D),
+                                    selectedLabelColor = FoilPurple
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // 6. Rarities
                 if (rarities.isNotEmpty()) {
                     FilterSection(title = "RARETÉS") {
                         FlowRow(
@@ -336,7 +432,7 @@ fun CardFilterBottomSheet(
                             },
                             label = { Text("Foil / Alt / Signature") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = FoilPurple.copy(alpha = 0.26f),
+                                selectedContainerColor = Color(0xFF28124D),
                                 selectedLabelColor = FoilPurple
                             )
                         )

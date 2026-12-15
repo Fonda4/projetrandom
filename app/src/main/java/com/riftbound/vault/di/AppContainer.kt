@@ -10,6 +10,7 @@ import com.riftbound.vault.data.local.UserPreferencesRepository
 import com.riftbound.vault.data.remote.ExchangeRateDataSource
 import com.riftbound.vault.data.remote.HttpClientHelper
 import com.riftbound.vault.data.remote.HybridCatalogDataSource
+import com.riftbound.vault.data.remote.NetworkMonitor
 import com.riftbound.vault.data.remote.RiftcodexCatalogDataSource
 import com.riftbound.vault.data.remote.TcgcsvPriceDataSource
 import com.riftbound.vault.data.repository.CollectionRepository
@@ -24,6 +25,10 @@ class AppContainer(context: Context) {
 
     val httpClientHelper: HttpClientHelper by lazy {
         HttpClientHelper()
+    }
+
+    val networkMonitor: NetworkMonitor by lazy {
+        NetworkMonitor(appContext)
     }
 
     val imageLoader: ImageLoader by lazy {
@@ -54,7 +59,8 @@ class AppContainer(context: Context) {
             tcgcsvPriceDataSource = TcgcsvPriceDataSource(httpClientHelper),
             http = httpClientHelper,
             exchangeRateProvider = ExchangeRateDataSource(httpClientHelper),
-            transactionRunner = { block -> database.withTransaction { block() } }
+            transactionRunner = { block -> database.withTransaction { block() } },
+            priceHistoryDao = database.priceHistoryDao()
         )
     }
 }

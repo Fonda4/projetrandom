@@ -12,16 +12,23 @@ import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.PriceHistoryEntity
 import com.riftbound.vault.data.remote.CatalogDataSource
 import com.riftbound.vault.data.remote.ExchangeRateProvider
 import com.riftbound.vault.data.remote.HttpClientHelper
 import com.riftbound.vault.data.remote.PriceDataSource
 import com.riftbound.vault.data.repository.CollectionRepository
+import com.riftbound.vault.data.repository.PriceHistoryRecorder
 import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
+import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAddResult
+import com.riftbound.vault.domain.model.DeckFormat
+import com.riftbound.vault.domain.model.DeckZone
+import com.riftbound.vault.domain.model.WatchlistDirection
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,7 +78,8 @@ class CollectionDatabaseTest {
         tcgcsvPriceDataSource = priceDataSource,
         http = HttpClientHelper(),
         exchangeRateProvider = fakeFx,
-        transactionRunner = { block -> db.withTransaction { block() } }
+        transactionRunner = { block -> db.withTransaction { block() } },
+        priceHistoryDao = db.priceHistoryDao()
     )
 
     @Test
@@ -220,12 +228,13 @@ class CollectionDatabaseTest {
         )
         helper.writableDatabase.close()
 
-        // Let Room run MIGRATION_1_2 -> MIGRATION_2_3 -> MIGRATION_3_4 and validate schema integrity!
+        // Let Room run MIGRATION_1_2 -> MIGRATION_2_3 -> MIGRATION_3_4 -> MIGRATION_4_5 and validate v5 schema integrity!
         val migratedDb = Room.databaseBuilder(context, RiftboundDatabase::class.java, dbName)
             .addMigrations(
                 RiftboundDatabase.MIGRATION_1_2,
                 RiftboundDatabase.MIGRATION_2_3,
-                RiftboundDatabase.MIGRATION_3_4
+                RiftboundDatabase.MIGRATION_3_4,
+                RiftboundDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -238,13 +247,73 @@ class CollectionDatabaseTest {
         assertEquals("EUR", cursor.getString(1))
         cursor.close()
 
-        val deckCursor = migratedDb.openHelper.readableDatabase.query("SELECT id, isGeneral FROM decks")
+        val deckCursor = migratedDb.openHelper.readableDatabase.query("SELECT id, isGeneral, deckFormat FROM decks")
         assertTrue(deckCursor.moveToFirst())
         assertEquals(DeckEntity.GENERAL_DECK_ID, deckCursor.getString(0))
+        assertEquals("CONSTRUCTED", deckCursor.getString(2))
         deckCursor.close()
+
+        // Verify v5 tables exist and work post-migration
+        runBlocking {
+            migratedDb.priceHistoryDao().observePortfolioSnapshots().first()
+        }
 
         migratedDb.close()
         context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun `CONSTRUCTED deck format supports 1-3x copies, zones, variant switch, price history, snapshots and watchlist triggers`() = runTest {
+        val base = CardEntity("c1", "ogn-001-298", "1001", "OGN", "Origins", 1, "Vi", "Vi", "Rare", "Champion", "Champion", "Fury", "", 3, 4, 1, null, null, "", null, "portrait", false, false, false, null)
+        val alt = CardEntity("c2", "ogn-001a-298", "1002", "OGN", "Origins", 1, "Vi (Alternate Art)", "Vi", "Rare", "Champion", "Champion", "Fury", "", 3, 4, 1, null, null, "", null, "portrait", true, false, false, null)
+        val rune = CardEntity("c3", "ogn-200-298", "1003", "OGN", "Origins", 200, "Fury Rune", "Fury Rune", "Common", "Rune", null, "Fury", "", 0, null, null, null, null, "", null, "portrait", false, false, false, null)
+        db.catalogDao().upsertCards(listOf(base, alt, rune))
+
+        var currentUsdPrice = 15.0
+        val repo = buildRepo(
+            catalogDataSource = object : CatalogDataSource {
+                override suspend fun fetchSets() = listOf(CardSetEntity("s1", "OGN", "Origins", 3, "24344", null, null))
+                override suspend fun fetchAllCards(onProgress: ((Int, Int) -> Unit)?) = listOf(base, alt, rune)
+            },
+            priceDataSource = object : PriceDataSource {
+                override val sourceId = "TCGCSV_TCGPLAYER"
+                override suspend fun fetchPrices(sets: List<CardSetEntity>, cards: List<CardEntity>, targetSetIds: Set<String>?) = listOf(
+                    CardPriceEntity("c1", "TCGCSV_TCGPLAYER", "NORMAL", "1001", "USD", currentUsdPrice, currentUsdPrice, currentUsdPrice, currentUsdPrice, null, null, System.currentTimeMillis())
+                )
+            }
+        )
+
+        // Constructed deck allows incrementing copies, moving zones, and switching editions
+        val deckId = repo.createSpecializedDeck("Construit Vi", deckFormat = DeckFormat.CONSTRUCTED)
+        assertEquals(DeckAddResult.Added, repo.addCardToSpecializedDeck(deckId, base.toDomain(), DeckZone.CHAMPION, 1))
+        assertEquals(DeckAddResult.Incremented, repo.addCardToSpecializedDeck(deckId, base.toDomain(), DeckZone.MAIN, 2))
+        repo.setDeckCardQuantityOrZone(deckId, "c1", zone = DeckZone.MAIN)
+        assertTrue(repo.switchCardVariantInDeck(deckId, "c1", alt.toDomain()))
+
+        val deckStats = repo.observeDeckDetail(deckId).first()!!
+        assertEquals(3, deckStats.totalCardsCount)
+        assertEquals("c2", deckStats.entries.single().item.card.id)
+        assertEquals(DeckZone.MAIN, deckStats.entries.single().zone)
+
+        // Owned copy + Watchlist trigger & 24h cooldown
+        repo.setOwnedCopy("c1", CardPrinting.NORMAL, CardCondition.NM, CardLanguage.EN, 2, 10.0, "USD")
+        repo.upsertWatchlistAlert("c1", CardPrinting.NORMAL, 12.0, CurrencyPreference.USD, WatchlistDirection.BELOW)
+
+        // At $15, alert should NOT trigger
+        val sync1 = repo.syncPrices(force = true)
+        assertTrue(sync1.triggeredAlerts.isEmpty())
+        assertEquals(1, repo.observePriceHistoryForCard("c1").first().size)
+        assertEquals(1, repo.observePortfolioSnapshots().first().size)
+
+        // Drop to $9 -> triggers Watchlist alert once
+        currentUsdPrice = 9.0
+        val sync2 = repo.syncPrices(force = true)
+        assertEquals(1, sync2.triggeredAlerts.size)
+        assertEquals(9.0, sync2.triggeredAlerts.single().currentPrice, 0.001)
+
+        // Cooldown prevents spamming the exact same triggered alert immediately on another sync
+        val sync3 = repo.syncPrices(force = true)
+        assertTrue(sync3.triggeredAlerts.isEmpty())
     }
 
     @Test
@@ -443,5 +512,43 @@ class CollectionDatabaseTest {
             // expected
         }
         assertEquals(2, db.collectionDao().getAllOwned().size)
+    }
+
+    @Test
+    fun `computePriceMovers ignores same-day history and cross-printing fallbacks`() = runTest {
+        val c1 = CardEntity("c1", "opp-153-221", "153", "OPP", "Promo", 153, "Eye", "Eye", "Rare", "Spell", null, "Mind", "", 2, null, null, null, null, "", null, "portrait", false, false, false, null)
+        val c2 = CardEntity("c2", "ogn-001-298", "100", "OGN", "Origins", 1, "Vi", "Vi", "Rare", "Unit", null, "Fury", "", 3, 4, 1, null, null, "", null, "portrait", false, false, false, null)
+        db.catalogDao().upsertCards(listOf(c1, c2))
+        db.priceDao().upsertPrices(
+            listOf(
+                CardPriceEntity("c1", "TCGCSV", "NORMAL", "153", "EUR", 2000.0, null, null, null, null, null, 100L),
+                CardPriceEntity("c1", "TCGCSV", "FOIL", "153", "EUR", 0.40, 0.45, 0.46, null, null, null, 100L),
+                CardPriceEntity("c2", "TCGCSV", "NORMAL", "100", "EUR", 10.0, 12.0, 12.0, null, null, null, 100L)
+            )
+        )
+        val todayEpoch = System.currentTimeMillis() / PriceHistoryRecorder.MILLIS_PER_DAY
+        db.priceHistoryDao().upsertPriceHistory(
+            listOf(
+                // Same-day FOIL only: must not compare against NORMAL 2000.0 or today's snapshot
+                PriceHistoryEntity("c1", "FOIL", todayEpoch, "EUR", 0.46, 0.40),
+                // Prior-day NORMAL history for c2: 10.0 -> 12.0 (+20%)
+                PriceHistoryEntity("c2", "NORMAL", todayEpoch - 2, "EUR", 10.0, 9.0)
+            )
+        )
+        val repo = buildRepo(
+            catalogDataSource = object : CatalogDataSource {
+                override suspend fun fetchSets() = emptyList<CardSetEntity>()
+                override suspend fun fetchAllCards(onProgress: ((Int, Int) -> Unit)?) = emptyList<CardEntity>()
+            },
+            priceDataSource = object : PriceDataSource {
+                override val sourceId = "NONE"
+                override suspend fun fetchPrices(sets: List<CardSetEntity>, cards: List<CardEntity>, targetSetIds: Set<String>?) = emptyList<CardPriceEntity>()
+            }
+        )
+        val cards = repo.observeAllCardsWithCollection().first()
+        val movers = repo.computePriceMovers(cards)
+        assertEquals(1, movers.size)
+        assertEquals("c2", movers.single().item.card.id)
+        assertEquals(20.0, movers.single().deltaPercent, 0.01)
     }
 }

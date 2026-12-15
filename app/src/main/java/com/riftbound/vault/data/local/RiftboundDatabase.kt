@@ -10,12 +10,16 @@ import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
 import com.riftbound.vault.data.local.dao.PriceDao
+import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckCardEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
+import com.riftbound.vault.data.local.entity.PortfolioSnapshotEntity
+import com.riftbound.vault.data.local.entity.PriceHistoryEntity
+import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
 
 @Database(
     entities = [
@@ -24,9 +28,12 @@ import com.riftbound.vault.data.local.entity.OwnedCardEntity
         OwnedCardEntity::class,
         CardPriceEntity::class,
         DeckEntity::class,
-        DeckCardEntity::class
+        DeckCardEntity::class,
+        PriceHistoryEntity::class,
+        PortfolioSnapshotEntity::class,
+        WatchlistAlertEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class RiftboundDatabase : RoomDatabase() {
@@ -34,6 +41,7 @@ abstract class RiftboundDatabase : RoomDatabase() {
     abstract fun collectionDao(): CollectionDao
     abstract fun priceDao(): PriceDao
     abstract fun deckDao(): DeckDao
+    abstract fun priceHistoryDao(): PriceHistoryDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -72,7 +80,7 @@ abstract class RiftboundDatabase : RoomDatabase() {
                 db.execSQL(
                     """
                     INSERT OR IGNORE INTO `decks` (`id`, `name`, `description`, `isGeneral`, `uniqueByCardName`, `createdAt`, `updatedAt`)
-                    VALUES ('${DeckEntity.GENERAL_DECK_ID}', 'Deck Général (Toutes les cartes)', 'Vue complète de toutes les cartes et exclusives disponibles.', 1, 0, $now, $now)
+                    VALUES ('${DeckEntity.GENERAL_DECK_ID}', '${DeckEntity.GENERAL_DECK_NAME}', '${DeckEntity.GENERAL_DECK_DESCRIPTION}', 1, 0, $now, $now)
                     """.trimIndent()
                 )
             }
@@ -99,13 +107,71 @@ abstract class RiftboundDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `decks` ADD COLUMN `deckFormat` TEXT NOT NULL DEFAULT 'SINGLETON'")
+                db.execSQL("UPDATE `decks` SET `deckFormat` = 'CONSTRUCTED' WHERE `isGeneral` = 1")
+                db.execSQL("ALTER TABLE `deck_cards` ADD COLUMN `quantity` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `deck_cards` ADD COLUMN `zone` TEXT NOT NULL DEFAULT 'MAIN'")
+
+                db.execSQL("DROP INDEX IF EXISTS `index_cards_setId`")
+                db.execSQL("DROP INDEX IF EXISTS `index_cards_name`")
+                db.execSQL("DROP INDEX IF EXISTS `index_cards_collectorNumber`")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `price_history` (
+                        `cardId` TEXT NOT NULL,
+                        `printing` TEXT NOT NULL,
+                        `dayEpoch` INTEGER NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `marketPrice` REAL,
+                        `lowPrice` REAL,
+                        PRIMARY KEY(`cardId`, `printing`, `dayEpoch`),
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_price_history_dayEpoch` ON `price_history` (`dayEpoch`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `portfolio_snapshots` (
+                        `dayEpoch` INTEGER NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `estimatedTotalValue` REAL NOT NULL,
+                        `totalInvestedValue` REAL NOT NULL,
+                        `totalCopies` INTEGER NOT NULL,
+                        PRIMARY KEY(`dayEpoch`)
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `watchlist_alerts` (
+                        `cardId` TEXT NOT NULL,
+                        `printing` TEXT NOT NULL,
+                        `targetPrice` REAL NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL DEFAULT 1,
+                        `lastTriggeredAt` INTEGER,
+                        PRIMARY KEY(`cardId`, `printing`, `direction`),
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): RiftboundDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 RiftboundDatabase::class.java,
                 "riftbound_vault.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

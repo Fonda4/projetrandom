@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,7 @@ import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DomainPillBadge
 import com.riftbound.vault.ui.theme.HextechGold
+import com.riftbound.vault.ui.theme.HextechNavy
 import com.riftbound.vault.ui.theme.PositiveGreen
 import kotlin.math.absoluteValue
 
@@ -94,11 +96,11 @@ fun BinderFlipPager(
             .padding(bottom = bottomPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Page indicator pill
+        // Page indicator pill (dark Hextech Navy backdrop for WCAG AA contrast)
         Surface(
-            color = activeStyle.primary.copy(alpha = 0.16f),
+            color = HextechNavy.copy(alpha = 0.88f),
             shape = RoundedCornerShape(999.dp),
-            border = BorderStroke(1.dp, activeStyle.glow.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, activeStyle.glow.copy(alpha = 0.72f)),
             modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
         ) {
             Text(
@@ -110,15 +112,23 @@ fun BinderFlipPager(
             )
         }
 
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = 42.dp),
-            pageSpacing = 16.dp,
-            key = { index -> cards[index].card.id },
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-        ) { page ->
+        ) {
+            val horizontalPeekPadding = if (maxWidth >= 600.dp) {
+                ((maxWidth - 400.dp) / 2f).coerceAtLeast(48.dp)
+            } else {
+                42.dp
+            }
+            HorizontalPager(
+                state = pagerState,
+                contentPadding = PaddingValues(horizontal = horizontalPeekPadding),
+                pageSpacing = 16.dp,
+                key = { index -> cards[index].card.id },
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
             val item = cards[page]
             val card = item.card
             val pageOffset = pagerState.getOffsetDistanceInPages(page)
@@ -185,17 +195,11 @@ fun BinderFlipPager(
                                 .cardHeroSharedElement(card.id)
                                 .clickable { onCardClick(card.id) }
                         ) {
-                            AsyncImage(
-                                model = card.imageUrl,
+                            CardArtworkImage(
+                                card = card,
                                 contentDescription = card.name,
-                                contentScale = if (card.isLandscape) ContentScale.Fit else ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .cardImageFraming(
-                                        imageUrl = card.imageUrl,
-                                        clipShape = RoundedCornerShape(16.dp),
-                                        isLandscape = card.isLandscape
-                                    )
+                                clipShape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxSize()
                             )
 
                             if (item.totalQuantity > 0) {
@@ -335,6 +339,7 @@ fun BinderFlipPager(
                         }
                     }
                 }
+            }
             }
         }
     }

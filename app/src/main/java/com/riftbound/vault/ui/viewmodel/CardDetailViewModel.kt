@@ -9,9 +9,15 @@ import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
+import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAddResult
 import com.riftbound.vault.domain.model.DeckMembershipForCard
+import com.riftbound.vault.domain.model.DeckZone
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.PriceHistoryPoint
+import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.WatchlistAlert
+import com.riftbound.vault.domain.model.WatchlistDirection
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +42,15 @@ class CardDetailViewModel(
 
     val preferences: StateFlow<UserPreferences> = repository.userPreferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+
+    val sets: StateFlow<List<RiftSet>> = repository.observeSets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val priceHistory: StateFlow<List<PriceHistoryPoint>> = repository.observePriceHistoryForCard(cardId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val watchlistAlerts: StateFlow<List<WatchlistAlert>> = repository.observeWatchlistForCard(cardId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val specializedDecks: StateFlow<List<DeckMembershipForCard>> = cardDetail
         .map { it?.card?.baseCardName }
@@ -107,22 +122,55 @@ class CardDetailViewModel(
         }
     }
 
-    fun addToSpecializedDeck(deckId: String, deckName: String) {
+    fun upsertWatchlistAlert(
+        printing: CardPrinting,
+        targetPrice: Double,
+        currency: CurrencyPreference,
+        direction: WatchlistDirection
+    ) {
+        viewModelScope.launch {
+            repository.upsertWatchlistAlert(
+                cardId = cardId,
+                printing = printing,
+                targetPrice = targetPrice,
+                currency = currency,
+                direction = direction,
+                enabled = true
+            )
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent("Alerte configurée (${direction.symbol} ${currency.format(targetPrice)}).")
+            )
+        }
+    }
+
+    fun deleteWatchlistAlert(printing: CardPrinting, direction: WatchlistDirection) {
+        viewModelScope.launch {
+            repository.deleteWatchlistAlert(cardId, printing, direction)
+            _snackbarEvents.tryEmit(UiSnackbarEvent("Alerte supprimée."))
+        }
+    }
+
+    fun addToSpecializedDeck(
+        deckId: String,
+        deckName: String,
+        zone: DeckZone? = null,
+        quantityDelta: Int = 1
+    ) {
         val card = cardDetail.value?.card ?: return
         viewModelScope.launch {
-            val result = repository.addCardToSpecializedDeck(deckId, card)
-            val msg = when (result) {
-                DeckAddResult.Added -> "Ajoutée au deck « $deckName »."
-                DeckAddResult.AlreadyInDeck ->
-                    "Impossible : cette carte figure déjà dans « $deckName »."
-                DeckAddResult.SameNameAlreadyInDeck ->
-                    "Impossible : une version de « ${card.cleanName} » est déjà dans « $deckName »."
-                DeckAddResult.CannotEditGeneralDeck ->
-                    "Le Deck Général contient déjà toutes les cartes."
-                DeckAddResult.DeckNotFound ->
-                    "Deck introuvable."
-            }
-            _snackbarEvents.tryEmit(UiSnackbarEvent(msg, isError = result != DeckAddResult.Added))
+            val result = repository.addCardToSpecializedDeck(
+                deckId = deckId,
+                card = card,
+                zone = zone ?: DeckZone.inferForCard(card),
+                quantityDelta = quantityDelta
+            )
+            val isSuccess = result == DeckAddResult.Added || result == DeckAddResult.Incremented
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(
+                    message = result.toUserMessage(card.name, card.cleanName, deckName),
+                    isError = !isSuccess
+                )
+            )
         }
     }
 

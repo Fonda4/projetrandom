@@ -28,6 +28,16 @@ data class DeckBackupDto(
     val name: String,
     val description: String = "",
     val uniqueByCardName: Boolean = false,
+    val deckFormat: String = "SINGLETON",
     val cardIds: List<String> = emptyList(),
-    val riftboundIds: List<String> = emptyList()
+    val riftboundIds: List<String> = emptyList(),
+    val entries: List<DeckCardBackupDto> = emptyList()
+)
+
+@Serializable
+data class DeckCardBackupDto(
+    val cardId: String,
+    val riftboundId: String = "",
+    val quantity: Int = 1,
+    val zone: String = "MAIN"
 )

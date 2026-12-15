@@ -33,9 +33,18 @@ class RiftcodexCatalogDataSource(
 ) : CatalogDataSource {
 
     override suspend fun fetchSets(): List<CardSetEntity> {
-        val raw = http.getString("$baseUrl/sets?size=100")
-        val response = json.decodeFromString<RiftcodexSetsResponse>(raw)
-        return response.items.map { dto ->
+        val firstRaw = http.getString("$baseUrl/sets?page=1&size=100")
+        val firstPage = json.decodeFromString<RiftcodexSetsResponse>(firstRaw)
+        val allDtos = ArrayList<RiftcodexSetDto>(firstPage.total.coerceAtLeast(firstPage.items.size))
+        allDtos.addAll(firstPage.items)
+
+        val totalPages = firstPage.pages.coerceAtLeast(1)
+        for (pageNum in 2..totalPages) {
+            val raw = http.getString("$baseUrl/sets?page=$pageNum&size=100")
+            allDtos.addAll(json.decodeFromString<RiftcodexSetsResponse>(raw).items)
+        }
+
+        return allDtos.map { dto ->
             CardSetEntity(
                 id = dto.id,
                 setId = dto.setId.uppercase(),

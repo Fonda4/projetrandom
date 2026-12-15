@@ -42,7 +42,9 @@ object FlexibleStringListSerializer : KSerializer<List<String>> {
 @Serializable
 data class RiftcodexSetsResponse(
     val items: List<RiftcodexSetDto> = emptyList(),
-    val total: Int = 0
+    val total: Int = 0,
+    val page: Int = 1,
+    val pages: Int = 1
 )
 
 @Serializable

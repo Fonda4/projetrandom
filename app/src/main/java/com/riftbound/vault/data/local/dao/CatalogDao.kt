@@ -35,9 +35,10 @@ interface CatalogDao {
     @Query(
         """
         SELECT DISTINCT c.setId FROM cards c
-        WHERE c.setId NOT IN (
-            SELECT DISTINCT c2.setId FROM cards c2
+        WHERE NOT EXISTS (
+            SELECT 1 FROM cards c2
             INNER JOIN card_prices p ON c2.id = p.cardId
+            WHERE c2.setId = c.setId
         )
         """
     )

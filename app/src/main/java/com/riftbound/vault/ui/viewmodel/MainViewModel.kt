@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.riftbound.vault.data.image.CardImagePrefetcher
 import com.riftbound.vault.data.local.UserPreferences
+import com.riftbound.vault.data.remote.NetworkMonitor
 import com.riftbound.vault.data.remote.suspendRunCatching
 import com.riftbound.vault.data.repository.CollectionRepository
 import com.riftbound.vault.domain.model.CardCondition
@@ -12,12 +13,20 @@ import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
+import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CollectionSortOption
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.DeckAnalyticsCalculator
 import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
+import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.SetCompletionCalculator
+import com.riftbound.vault.domain.model.SetCompletionMode
+import com.riftbound.vault.domain.model.SetCompletionSummary
+import com.riftbound.vault.domain.model.ValuationBasis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -51,14 +61,16 @@ data class UiSnackbarEvent(
     val message: String,
     val actionLabel: String? = null,
     val isError: Boolean = false,
-    val undoCopy: OwnedCopy? = null
+    val undoCopy: OwnedCopy? = null,
+    val onAction: (() -> Unit)? = null
 )
 
 @OptIn(FlowPreview::class)
 class MainViewModel(
     private val repository: CollectionRepository,
     private val imagePrefetcher: CardImagePrefetcher?,
-    autoBootstrap: Boolean = true
+    autoBootstrap: Boolean = true,
+    networkMonitor: NetworkMonitor? = null
 ) : ViewModel() {
 
     private val _collectionFilter = MutableStateFlow(CatalogFilterState(sortOption = CollectionSortOption.VALUE_DESC))
@@ -67,22 +79,62 @@ class MainViewModel(
     private val _catalogFilter = MutableStateFlow(CatalogFilterState(sortOption = CollectionSortOption.SET_NUMBER))
     val catalogFilter: StateFlow<CatalogFilterState> = _catalogFilter.asStateFlow()
 
+    private val _setCompletionMode = MutableStateFlow(SetCompletionMode.STANDARD)
+    val setCompletionMode: StateFlow<SetCompletionMode> = _setCompletionMode.asStateFlow()
+
+    private val _selectedCardIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedCardIds: StateFlow<Set<String>> = _selectedCardIds.asStateFlow()
+
     private val _syncState = MutableStateFlow(SyncStatusState())
     val syncState: StateFlow<SyncStatusState> = _syncState.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<UiSnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<UiSnackbarEvent> = _snackbarEvents.asSharedFlow()
 
-    private val allCardsFlow = repository.observeAllCardsWithCollection()
+    val isOnline: StateFlow<Boolean> = (networkMonitor?.isOnline ?: flowOf(true))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, networkMonitor?.isCurrentlyOnline() ?: true)
+
+    private val allCardsFlow: StateFlow<List<CardWithCollection>> = repository.observeAllCardsWithCollection()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val sets: StateFlow<List<RiftSet>> = repository.observeSets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val preferences: StateFlow<UserPreferences> = repository.userPreferences
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
     val collectionSummary: StateFlow<CollectionSummary> = repository.observeCollectionSummary(allCardsFlow)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionSummary())
+
+    val collectionAnalytics: StateFlow<CollectionAnalytics> = allCardsFlow
+        .map { cards -> DeckAnalyticsCalculator.computeCollectionAnalytics(cards) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            CollectionAnalytics(emptyList(), emptyList(), emptyList())
+        )
+
+    val setCompletionSummary: StateFlow<SetCompletionSummary> =
+        combine(allCardsFlow, sets, _setCompletionMode) { cards, setList, mode ->
+            SetCompletionCalculator.compute(
+                cards = cards,
+                setsById = setList.associateBy { it.setId.uppercase() },
+                mode = mode
+            )
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                SetCompletionSummary(SetCompletionMode.STANDARD, 0, 0, 0.0, emptyList())
+            )
+
+    val portfolioSnapshots: StateFlow<List<PortfolioSnapshotPoint>> = repository.observePortfolioSnapshots()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val priceMovers: StateFlow<List<PriceMoverEntry>> = repository.observePriceMovers(allCardsFlow)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val availableDomains: StateFlow<List<String>> = allCardsFlow
         .map { cards -> cards.flatMap { it.card.domains }.distinct().sorted() }
@@ -98,7 +150,7 @@ class MainViewModel(
 
     val availableCardTypes: StateFlow<List<String>> = allCardsFlow
         .map { cards ->
-            val present = cards.map { CardFilterEngine.normalizedCardType(it.card) }.toSet()
+            val present = cards.map { it.card.normalizedCardType }.toSet()
             val ordered = CardFilterEngine.CANONICAL_CARD_TYPES.filter { it in present }
             val extra = (present - CardFilterEngine.CANONICAL_CARD_TYPES.toSet()).sorted()
             ordered + extra
@@ -275,6 +327,92 @@ class MainViewModel(
         _catalogFilter.update(transform)
     }
 
+    fun setSetCompletionMode(mode: SetCompletionMode) {
+        _setCompletionMode.value = mode
+    }
+
+    fun filterCatalogForMissingInSet(setId: String) {
+        _catalogFilter.value = CatalogFilterState(
+            selectedSetIds = setOf(setId),
+            ownershipFilter = com.riftbound.vault.domain.model.OwnershipFilter.MISSING,
+            sortOption = CollectionSortOption.SET_NUMBER
+        )
+    }
+
+    fun searchCatalogByTagOrArtist(query: String) {
+        _catalogFilter.value = CatalogFilterState(
+            searchQuery = query.trim(),
+            sortOption = CollectionSortOption.SET_NUMBER
+        )
+    }
+
+    fun toggleCardSelection(cardId: String) {
+        _selectedCardIds.update { cur ->
+            if (cardId in cur) cur - cardId else cur + cardId
+        }
+    }
+
+    fun selectCards(cardIds: Collection<String>) {
+        _selectedCardIds.value = cardIds.toSet()
+    }
+
+    fun clearSelection() {
+        _selectedCardIds.value = emptySet()
+    }
+
+    fun bulkAdjustSelected(
+        delta: Int,
+        printing: CardPrinting = CardPrinting.NORMAL
+    ) {
+        val ids = _selectedCardIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repository.adjustOwnedBatch(
+                cardIds = ids,
+                printing = printing,
+                delta = delta
+            )
+            val action = if (delta > 0) "+$delta ajoutée(s)" else "retirée(s)"
+            emitMessage("${ids.size} carte(s) mise(s) à jour ($action).")
+            _selectedCardIds.value = emptySet()
+        }
+    }
+
+    fun quickAddBoosterCardNumbers(
+        setId: String,
+        rawNumbers: String,
+        printing: CardPrinting = CardPrinting.NORMAL
+    ): Int {
+        val tokens = rawNumbers
+            .split(',', ';', ' ', '\n', '\t')
+            .mapNotNull { it.trim().trimStart('0').toIntOrNull() ?: if (it.trim() == "0") 0 else null }
+            .filter { it >= 0 }
+        if (tokens.isEmpty()) return 0
+
+        val pool = allCardsFlow.value
+            .ifEmpty { catalogCards.value }
+            .ifEmpty { collectionCards.value }
+        val setCards = pool.filter { it.card.setId.equals(setId, ignoreCase = true) }
+        val matchedIds = tokens.mapNotNull { num ->
+            setCards.firstOrNull { it.card.collectorNumber == num && !it.card.isAlternateArt && !it.card.isSignature }
+                ?.card?.id
+                ?: setCards.firstOrNull { it.card.collectorNumber == num }?.card?.id
+        }
+        if (matchedIds.isEmpty()) {
+            emitMessage("Aucun numéro reconnu dans $setId.", isError = true)
+            return 0
+        }
+        viewModelScope.launch {
+            repository.adjustOwnedBatch(
+                cardIds = matchedIds,
+                printing = printing,
+                delta = +1
+            )
+            emitMessage("${matchedIds.size} carte(s) de $setId ajoutée(s) (${printing.label}).")
+        }
+        return matchedIds.size
+    }
+
     fun adjustCardQuantity(card: CardWithCollection, delta: Int, printing: CardPrinting = card.card.defaultPrinting) {
         viewModelScope.launch {
             val defaultLang = preferences.value.defaultCardLanguage
@@ -323,6 +461,33 @@ class MainViewModel(
         }
     }
 
+    fun setValuationBasis(basis: ValuationBasis) {
+        viewModelScope.launch {
+            repository.updateValuationBasis(basis)
+            emitMessage("Base de valorisation : ${basis.label}.")
+        }
+    }
+
+    fun setManualFxRate(rawRate: String) {
+        val normalized = rawRate.trim().replace(',', '.')
+        val parsed = normalized.toDoubleOrNull()
+        if (parsed == null || !parsed.isFinite() || parsed !in 0.2..5.0) {
+            emitMessage("Taux EUR/USD invalide (doit être entre 0.20 et 5.00).", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            repository.updateEurPerUsdRate(parsed, manualOverride = true)
+            emitMessage("Taux manuel EUR/USD enregistré ($parsed).")
+        }
+    }
+
+    fun resetManualFxRate() {
+        viewModelScope.launch {
+            repository.clearManualFxOverride()
+            syncPricesNow(force = true)
+        }
+    }
+
     fun savePriceSourceConfig(mode: PriceSourceMode, proxyUrl: String, apiKey: String) {
         viewModelScope.launch {
             suspendRunCatching {
@@ -365,11 +530,16 @@ class MainViewModel(
 
     class Factory(
         private val repository: CollectionRepository,
-        private val imagePrefetcher: CardImagePrefetcher
+        private val imagePrefetcher: CardImagePrefetcher,
+        private val networkMonitor: NetworkMonitor? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, imagePrefetcher) as T
+            return MainViewModel(
+                repository = repository,
+                imagePrefetcher = imagePrefetcher,
+                networkMonitor = networkMonitor
+            ) as T
         }
     }
 }

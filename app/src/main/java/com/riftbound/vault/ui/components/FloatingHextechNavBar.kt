@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,8 +57,8 @@ import com.riftbound.vault.ui.theme.HextechGlassSurface
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.theme.HextechNavy
+import com.riftbound.vault.ui.theme.NavUnselectedTint
 import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -109,7 +110,7 @@ fun FloatingHextechNavBar(
                     input = HazeInput.Sources(hazeState),
                     style = HazeMaterials.thin(containerColor = HextechNavy)
                 )
-                .background(HextechGlassSurface.copy(alpha = 0.62f))
+                .background(HextechGlassSurface)
                 .border(BorderStroke(1.2.dp, borderBrush), pillShape)
         ) {
             BoxWithConstraints(
@@ -162,7 +163,7 @@ fun FloatingHextechNavBar(
                     tabs.forEach { tab ->
                         val isSelected = tab.route == selectedRoute
                         val tint by animateColorAsState(
-                            targetValue = if (isSelected) HextechGoldLight else TextSecondary,
+                            targetValue = if (isSelected) HextechGoldLight else NavUnselectedTint,
                             label = "nav_tab_tint_${tab.route}"
                         )
                         val interactionSource = remember { MutableInteractionSource() }
@@ -170,6 +171,7 @@ fun FloatingHextechNavBar(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(22.dp))
                                 .semantics { selected = isSelected }

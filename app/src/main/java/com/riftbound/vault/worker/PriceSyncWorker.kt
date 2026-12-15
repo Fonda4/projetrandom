@@ -25,18 +25,19 @@ class PriceSyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
-        val action: suspend () -> Unit = syncOperation ?: run {
-            val app = applicationContext as? RiftboundApplication ?: return Result.failure()
-            val repo = app.container.collectionRepository
-            suspend {
-                repo.syncCatalogIfEmpty()
-                repo.syncPrices(force = false, onlyOwnedSets = false)
-                Unit
-            }
-        }
-
         return try {
-            action()
+            val customOp = syncOperation
+            if (customOp != null) {
+                customOp()
+            } else {
+                val app = applicationContext as? RiftboundApplication ?: return Result.failure()
+                val repo = app.container.collectionRepository
+                repo.syncCatalogIfEmpty()
+                val report = repo.syncPrices(force = false, onlyOwnedSets = false)
+                if (report.triggeredAlerts.isNotEmpty()) {
+                    WatchlistNotificationHelper.notifyTriggeredAlerts(applicationContext, report.triggeredAlerts)
+                }
+            }
             Result.success()
         } catch (ce: CancellationException) {
             throw ce
@@ -95,7 +96,10 @@ class RiftboundWorkerFactory(
                 syncOperation = {
                     val repo = repositoryProvider()
                     repo.syncCatalogIfEmpty()
-                    repo.syncPrices(force = false, onlyOwnedSets = false)
+                    val report = repo.syncPrices(force = false, onlyOwnedSets = false)
+                    if (report.triggeredAlerts.isNotEmpty()) {
+                        WatchlistNotificationHelper.notifyTriggeredAlerts(appContext, report.triggeredAlerts)
+                    }
                 }
             )
             else -> null

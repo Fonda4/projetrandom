@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,10 +16,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
 import com.riftbound.vault.domain.model.RiftDeck
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.SetCompletionEntry
+import com.riftbound.vault.domain.model.SetCompletionMode
+import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
+import com.riftbound.vault.ui.components.SetCompletionBottomSheet
 import com.riftbound.vault.ui.screens.CollectionScreen
 import com.riftbound.vault.ui.screens.DecksScreen
 import com.riftbound.vault.ui.theme.RiftboundVaultTheme
@@ -59,8 +64,8 @@ class ViewModelsAndUiSmokeTest {
                 DecksScreen(
                     decks = listOf(deck),
                     onOpenDeck = {},
-                    onCreateDeck = { _, _, _ -> },
-                    onRenameDeck = { _, _, _, _ -> },
+                    onCreateDeck = { _, _, _, _ -> },
+                    onRenameDeck = { _, _, _, _, _ -> },
                     onDeleteDeck = { deletedId = it }
                 )
             }
@@ -167,5 +172,35 @@ class ViewModelsAndUiSmokeTest {
         composeRule.waitForIdle()
         assertTrue(latestFilter.selectedDomains.isEmpty())
         assertTrue(latestFilter.selectedEnergies.isEmpty())
+    }
+
+    @Test
+    fun `SetCompletionBottomSheet switches completion modes cleanly`() {
+        var selectedMode = SetCompletionMode.STANDARD
+        val summary = SetCompletionSummary(
+            mode = SetCompletionMode.STANDARD,
+            overallOwned = 10,
+            overallTotal = 50,
+            totalMissingValue = 120.0,
+            entries = listOf(
+                SetCompletionEntry("OGN", "Origins", SetCompletionMode.STANDARD, 10, 50, 35.0, 120.0)
+            )
+        )
+
+        composeRule.setContent {
+            RiftboundVaultTheme {
+                SetCompletionBottomSheet(
+                    summary = summary,
+                    currency = CurrencyPreference.EUR,
+                    onModeChange = { selectedMode = it },
+                    onSelectMissingSet = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Progression par extension").assertIsDisplayed()
+        composeRule.onNodeWithText("Playset 3x").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(SetCompletionMode.PLAYSET_3X, selectedMode)
     }
 }

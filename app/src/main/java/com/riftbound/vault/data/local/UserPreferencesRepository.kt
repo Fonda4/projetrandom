@@ -3,6 +3,7 @@ package com.riftbound.vault.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -11,10 +12,17 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.domain.model.ValuationBasis
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "riftbound_prefs")
@@ -24,10 +32,13 @@ data class UserPreferences(
     val defaultCardLanguage: CardLanguage = CardLanguage.EN,
     val eurPerUsdRate: Double = DEFAULT_EUR_PER_USD_RATE,
     val priceSourceMode: PriceSourceMode = PriceSourceMode.TCGCSV_FREE,
+    val valuationBasis: ValuationBasis = ValuationBasis.MARKET,
     val customProxyBaseUrl: String = "",
     val customProxyApiKey: String = "",
     val lastCatalogSyncAt: Long = 0L,
-    val lastPriceSyncAt: Long = 0L
+    val lastPriceSyncAt: Long = 0L,
+    val lastFxSyncAt: Long = 0L,
+    val manualFxOverride: Boolean = false
 ) {
     companion object {
         const val DEFAULT_EUR_PER_USD_RATE = 0.92
@@ -78,17 +89,39 @@ class UserPreferencesRepository(
         val DEFAULT_CARD_LANGUAGE = stringPreferencesKey("default_card_language")
         val EUR_PER_USD = doublePreferencesKey("eur_per_usd_rate")
         val PRICE_SOURCE_MODE = stringPreferencesKey("price_source_mode")
+        val VALUATION_BASIS = stringPreferencesKey("valuation_basis")
         val CUSTOM_PROXY_URL = stringPreferencesKey("custom_proxy_url")
         val LEGACY_CUSTOM_PROXY_API_KEY = stringPreferencesKey("custom_proxy_api_key")
         val LAST_CATALOG_SYNC = longPreferencesKey("last_catalog_sync_at")
         val LAST_PRICE_SYNC = longPreferencesKey("last_price_sync_at")
+        val LAST_FX_SYNC = longPreferencesKey("last_fx_sync_at")
+        val MANUAL_FX_OVERRIDE = booleanPreferencesKey("manual_fx_override")
     }
 
-    private val apiKeyState = MutableStateFlow(secretStore.readProxyApiKey())
+    private val apiKeyState = MutableStateFlow("")
+    private val secretInitMutex = Mutex()
+
+    @Volatile
+    private var secretLoaded = false
+
+    @Volatile
+    private var migrationChecked = false
+
+    private suspend fun ensureSecretLoaded() {
+        if (secretLoaded) return
+        secretInitMutex.withLock {
+            if (!secretLoaded) {
+                apiKeyState.value = withContext(Dispatchers.IO) {
+                    secretStore.readProxyApiKey()
+                }
+                secretLoaded = true
+            }
+        }
+    }
 
     val preferences: Flow<UserPreferences> = combine(
         context.dataStore.data,
-        apiKeyState
+        apiKeyState.onStart { ensureSecretLoaded() }
     ) { prefs, encryptedKey ->
         val legacyKey = prefs[Keys.LEGACY_CUSTOM_PROXY_API_KEY].orEmpty()
         val effectiveKey = encryptedKey.ifEmpty { legacyKey }
@@ -97,22 +130,33 @@ class UserPreferencesRepository(
             defaultCardLanguage = CardLanguage.fromCode(prefs[Keys.DEFAULT_CARD_LANGUAGE] ?: CardLanguage.EN.code),
             eurPerUsdRate = prefs[Keys.EUR_PER_USD] ?: UserPreferences.DEFAULT_EUR_PER_USD_RATE,
             priceSourceMode = PriceSourceMode.fromId(prefs[Keys.PRICE_SOURCE_MODE]),
+            valuationBasis = ValuationBasis.fromId(prefs[Keys.VALUATION_BASIS]),
             customProxyBaseUrl = prefs[Keys.CUSTOM_PROXY_URL].orEmpty(),
             customProxyApiKey = effectiveKey,
             lastCatalogSyncAt = prefs[Keys.LAST_CATALOG_SYNC] ?: 0L,
-            lastPriceSyncAt = prefs[Keys.LAST_PRICE_SYNC] ?: 0L
+            lastPriceSyncAt = prefs[Keys.LAST_PRICE_SYNC] ?: 0L,
+            lastFxSyncAt = prefs[Keys.LAST_FX_SYNC] ?: 0L,
+            manualFxOverride = prefs[Keys.MANUAL_FX_OVERRIDE] ?: false
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun migrateLegacySecretIfNeeded() {
-        val prefs = context.dataStore.data.first()
-        val legacy = prefs[Keys.LEGACY_CUSTOM_PROXY_API_KEY]
-        if (!legacy.isNullOrEmpty()) {
-            if (secretStore.readProxyApiKey().isEmpty()) {
-                secretStore.writeProxyApiKey(legacy)
-                apiKeyState.value = legacy.trim()
+        ensureSecretLoaded()
+        if (migrationChecked) return
+        secretInitMutex.withLock {
+            if (migrationChecked) return
+            val prefs = context.dataStore.data.first()
+            val legacy = prefs[Keys.LEGACY_CUSTOM_PROXY_API_KEY]
+            if (!legacy.isNullOrEmpty()) {
+                withContext(Dispatchers.IO) {
+                    if (secretStore.readProxyApiKey().isEmpty()) {
+                        secretStore.writeProxyApiKey(legacy)
+                        apiKeyState.value = legacy.trim()
+                    }
+                }
+                context.dataStore.edit { it.remove(Keys.LEGACY_CUSTOM_PROXY_API_KEY) }
             }
-            context.dataStore.edit { it.remove(Keys.LEGACY_CUSTOM_PROXY_API_KEY) }
+            migrationChecked = true
         }
     }
 
@@ -129,10 +173,39 @@ class UserPreferencesRepository(
         context.dataStore.edit { it[Keys.DEFAULT_CARD_LANGUAGE] = language.code }
     }
 
-    suspend fun setEurPerUsdRate(rate: Double) {
+    suspend fun setValuationBasis(basis: ValuationBasis) {
+        context.dataStore.edit { it[Keys.VALUATION_BASIS] = basis.id }
+    }
+
+    suspend fun setEurPerUsdRate(rate: Double, manualOverride: Boolean = false) {
         if (rate in 0.2..5.0) {
-            context.dataStore.edit { it[Keys.EUR_PER_USD] = rate }
+            val now = System.currentTimeMillis()
+            context.dataStore.edit {
+                it[Keys.EUR_PER_USD] = rate
+                it[Keys.MANUAL_FX_OVERRIDE] = manualOverride
+                if (!manualOverride) {
+                    it[Keys.LAST_FX_SYNC] = now
+                }
+            }
         }
+    }
+
+    suspend fun setAutoEurPerUsdRateIfAllowed(rate: Double) {
+        if (rate !in 0.2..5.0) return
+        val prefs = context.dataStore.data.first()
+        val now = System.currentTimeMillis()
+        if (prefs[Keys.MANUAL_FX_OVERRIDE] == true) {
+            context.dataStore.edit { it[Keys.LAST_FX_SYNC] = now }
+            return
+        }
+        context.dataStore.edit {
+            it[Keys.EUR_PER_USD] = rate
+            it[Keys.LAST_FX_SYNC] = now
+        }
+    }
+
+    suspend fun clearManualFxOverride() {
+        context.dataStore.edit { it[Keys.MANUAL_FX_OVERRIDE] = false }
     }
 
     suspend fun setPriceSourceConfig(
@@ -147,7 +220,10 @@ class UserPreferencesRepository(
         }
         val validatedKey = ProxyConfigValidator.validateApiKey(proxyApiKey)
 
-        secretStore.writeProxyApiKey(validatedKey)
+        withContext(Dispatchers.IO) {
+            secretStore.writeProxyApiKey(validatedKey)
+        }
+        secretLoaded = true
         apiKeyState.value = validatedKey
 
         context.dataStore.edit {

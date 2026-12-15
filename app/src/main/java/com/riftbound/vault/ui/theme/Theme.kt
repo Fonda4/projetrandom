@@ -15,17 +15,19 @@ val HextechSurfaceVariant = Color(0xFF1D2944)
 val HextechSurfaceHigh = Color(0xFF233152)
 val HextechGold = Color(0xFFC89B3C)
 val HextechGoldLight = Color(0xFFF0D283)
-val RunicTeal = Color(0xFF3EC6C1)
-val FoilPurple = Color(0xFFB388FF)
+val RunicTeal = Color(0xFF4FDAD5)
+val FoilPurple = Color(0xFFD6B8FF)
+val FoilPurpleAccent = Color(0xFFB388FF)
 val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val PositiveGreen = Color(0xFF34D399)
-val DangerRed = Color(0xFFF87171)
+val TextSecondary = Color(0xFFA8B8CE)
+val NavUnselectedTint = Color(0xFFCBD5E1)
+val PositiveGreen = Color(0xFF4ADEA7)
+val DangerRed = Color(0xFFFCA5A5)
 
-// Arcane Vibrant & Glassmorphism chrome tokens
-val HextechGlassSurface = Color(0xCC0D1528)
-val HextechGlassBorder = Color(0x52F0D283)
-val HextechGlassHighlight = Color(0x3D3EC6C1)
+// Arcane Vibrant & Glassmorphism chrome tokens (high-opacity dark glass for WCAG AA legibility)
+val HextechGlassSurface = Color(0xDE0B1325)
+val HextechGlassBorder = Color(0x5CF0D283)
+val HextechGlassHighlight = Color(0x474FDAD5)
 
 private val RiftboundDarkColorScheme = darkColorScheme(
     primary = HextechGold,

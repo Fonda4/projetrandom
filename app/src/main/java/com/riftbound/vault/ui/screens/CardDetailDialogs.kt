@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,12 +91,8 @@ import com.riftbound.vault.ui.components.Interactive3DCard
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.theme.DangerRed
 import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.theme.HextechNavy
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -220,9 +217,17 @@ internal fun ZoomableCardDialog(
                 color = Color(0xFFCBD5E1)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val modalChipColors = FilterChipDefaults.filterChipColors(
+                    labelColor = Color(0xFFE2E8F0),
+                    iconColor = Color(0xFFE2E8F0),
+                    selectedContainerColor = accentColor.copy(alpha = 0.24f),
+                    selectedLabelColor = Color.White,
+                    selectedLeadingIconColor = Color.White
+                )
                 FilterChip(
                     selected = mode3D,
                     onClick = { mode3D = true },
+                    colors = modalChipColors,
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.ic_auto_awesome),
@@ -239,6 +244,7 @@ internal fun ZoomableCardDialog(
                         scale = 1f
                         offset = Offset.Zero
                     },
+                    colors = modalChipColors,
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.ic_zoom_in),
@@ -332,7 +338,10 @@ internal fun SpecializedDeckPickerDialog(
                                             }
                                             Button(
                                                 onClick = { onAddToDeck(membership.deck.id, membership.deck.name) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                                                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
                                             ) {
                                                 Text("+1")
                                             }
@@ -355,7 +364,10 @@ internal fun SpecializedDeckPickerDialog(
                                     else -> {
                                         Button(
                                             onClick = { onAddToDeck(membership.deck.id, membership.deck.name) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                                            colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
                                         ) {
                                             Text("Ajouter")
                                         }
@@ -537,7 +549,7 @@ internal fun AddVariantDialog(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, RunicTeal.copy(alpha = 0.35f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -549,7 +561,7 @@ internal fun AddVariantDialog(
                             Text(
                                 text = "Cote actuelle : ${if (referenceMarket.isConvertedFromUsd) "~" else ""}${purchaseCurrency.format(marketRef)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = PositiveGreen,
+                                color = MaterialTheme.regionChrome.positiveAccent,
                                 fontWeight = FontWeight.SemiBold
                             )
                             TextButton(
@@ -592,7 +604,10 @@ internal fun AddVariantDialog(
                         purchaseCurrency.code
                     )
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Text("Enregistrer")
             }
@@ -652,7 +667,7 @@ internal fun WatchlistAlertDialog(
                 Text(
                     text = "Recevez une notification locale lors de la synchro quotidienne si la carte franchit votre seuil.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Text("Finition", style = MaterialTheme.typography.labelMedium)
@@ -690,13 +705,13 @@ internal fun WatchlistAlertDialog(
                     Text(
                         text = "Notifications Android refusées : l'alerte est enregistrée et suivie en interne, mais sans bannière système.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
                 if (existingAlerts.isNotEmpty()) {
                     HorizontalDivider()
-                    Text("Alertes actives", style = MaterialTheme.typography.labelMedium, color = HextechGoldLight)
+                    Text("Alertes actives", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     existingAlerts.forEach { alert ->
                         val c = CurrencyPreference.fromCode(alert.currency)
                         Row(
@@ -735,7 +750,10 @@ internal fun WatchlistAlertDialog(
                         onDismiss()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Text("Activer l'alerte")
             }

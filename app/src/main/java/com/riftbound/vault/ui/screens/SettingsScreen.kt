@@ -31,6 +31,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,12 +65,13 @@ import com.riftbound.vault.data.remote.suspendRunCatching
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.domain.model.RegionTheme
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.ValuationBasis
+import com.riftbound.vault.ui.components.RegionThemeGridSection
 import com.riftbound.vault.ui.components.SyncStatusBanner
 import com.riftbound.vault.ui.components.formatTimestamp
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -94,6 +97,9 @@ fun SettingsScreen(
     onSelectValuationBasis: (ValuationBasis) -> Unit = {},
     onSetManualFxRate: (String) -> Unit = {},
     onResetManualFxRate: () -> Unit = {},
+    regionRepresentativeArtworks: Map<RegionTheme, RiftCard> = emptyMap(),
+    onSelectRegionTheme: (RegionTheme) -> Unit = {},
+    onToggleHideCollectionPrices: (Boolean) -> Unit = {},
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
 ) {
@@ -207,6 +213,51 @@ fun SettingsScreen(
         ) {
             SyncStatusBanner(syncState = syncState, onDismiss = onDismissBanner, isOnline = isOnline)
 
+            // Regional Runeterra Theme (Settings-only entry point)
+            SettingsCard(title = "THÈME DE RÉGION (RUNETERRA)") {
+                Text(
+                    text = "Personnalisez l'interface selon votre région favorite. Les couleurs des Domaines (Fury, Calm, Mind, Body, Chaos, Order) restent identiques.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                RegionThemeGridSection(
+                    selectedTheme = preferences.regionTheme,
+                    representativeArtworks = regionRepresentativeArtworks,
+                    onSelectTheme = onSelectRegionTheme
+                )
+            }
+
+            // Mode Musée (Collection-only price hiding)
+            SettingsCard(title = "MODE MUSÉE SUR LE CLASSEUR") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Masquer les prix et le ROI dans le Classeur",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Transforme votre Classeur en galerie de collectionneur sans cotations ni P/L. Les prix restent affichés dans le Catalogue, les Decks et la Fiche carte.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.hideCollectionPrices,
+                        onCheckedChange = onToggleHideCollectionPrices,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                }
+            }
+
             // Currency & Valuation Basis
             SettingsCard(title = "DEVISE, CHANGE & VALORISATION") {
                 FlowRow(
@@ -309,7 +360,10 @@ fun SettingsScreen(
                     Button(
                         onClick = onSyncPrices,
                         enabled = !syncState.isSyncingPrices,
-                        colors = ButtonDefaults.buttonColors(containerColor = HextechGold),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Actualiser Prix")
@@ -384,14 +438,17 @@ fun SettingsScreen(
                         text = "Modifications non enregistrées",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
                 Button(
                     onClick = { onSavePriceSource(selectedMode, proxyUrl, proxyApiKey) },
                     enabled = proxyUrlError == null && hasUnsavedProxyChanges,
-                    colors = ButtonDefaults.buttonColors(containerColor = RunicTeal),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Enregistrer la source")
@@ -408,7 +465,7 @@ fun SettingsScreen(
                     Text(
                         text = "Avancé : import manuel de cotations",
                         style = MaterialTheme.typography.labelMedium,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
                     TextButton(onClick = { showAdvancedImport = !showAdvancedImport }) {
                         Text(if (showAdvancedImport) "Masquer" else "Afficher")
@@ -464,7 +521,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Données de catalogue, cours de marché et taux de change issus de Riftcodex, TCGCSV (TCGplayer), Frankfurter (BCE) et ExchangeRate-API.",
+                    text = "Données de catalogue, cours de marché et taux de change issus de Riftcodex, TCGCSV (TCGplayer), Frankfurter (BCE) et ExchangeRate-API. Les emblèmes régionaux de Runeterra proviennent de universe.leagueoflegends.com (usage non commercial).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -499,7 +556,10 @@ fun SettingsScreen(
                         onSetManualFxRate(rateInput)
                         showFxDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("Appliquer")
                 }
@@ -531,7 +591,7 @@ private fun SettingsCard(
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.regionChrome.glassBorder),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -545,7 +605,8 @@ private fun SettingsCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = HextechGoldLight,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() }
             )
             content()

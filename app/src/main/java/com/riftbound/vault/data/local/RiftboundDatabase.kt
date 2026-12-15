@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.CardEntity
@@ -16,6 +17,7 @@ import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckCardEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
 import com.riftbound.vault.data.local.entity.PortfolioSnapshotEntity
 import com.riftbound.vault.data.local.entity.PriceHistoryEntity
@@ -31,9 +33,10 @@ import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
         DeckCardEntity::class,
         PriceHistoryEntity::class,
         PortfolioSnapshotEntity::class,
-        WatchlistAlertEntity::class
+        WatchlistAlertEntity::class,
+        FavoriteCardEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class RiftboundDatabase : RoomDatabase() {
@@ -42,6 +45,7 @@ abstract class RiftboundDatabase : RoomDatabase() {
     abstract fun priceDao(): PriceDao
     abstract fun deckDao(): DeckDao
     abstract fun priceHistoryDao(): PriceHistoryDao
+    abstract fun favoriteDao(): FavoriteDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -165,13 +169,50 @@ abstract class RiftboundDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_cards` (
+                        `cardId` TEXT NOT NULL,
+                        `favoritedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`cardId`),
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `cards` ADD COLUMN `primaryRegion` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_primaryRegion` ON `cards` (`primaryRegion`)")
+                db.execSQL(
+                    """
+                    UPDATE `cards` SET `primaryRegion` = CASE
+                        WHEN `tagsCsv` LIKE '%Shadow Isles%' THEN 'Shadow Isles'
+                        WHEN `tagsCsv` LIKE '%Mount Targon%' THEN 'Mount Targon'
+                        WHEN `tagsCsv` LIKE '%The Void%' THEN 'The Void'
+                        WHEN `tagsCsv` LIKE '%Bandle City%' THEN 'Bandle City'
+                        WHEN `tagsCsv` LIKE '%Bilgewater%' THEN 'Bilgewater'
+                        WHEN `tagsCsv` LIKE '%Freljord%' THEN 'Freljord'
+                        WHEN `tagsCsv` LIKE '%Demacia%' THEN 'Demacia'
+                        WHEN `tagsCsv` LIKE '%Shurima%' THEN 'Shurima'
+                        WHEN `tagsCsv` LIKE '%Piltover%' THEN 'Piltover'
+                        WHEN `tagsCsv` LIKE '%Noxus%' THEN 'Noxus'
+                        WHEN `tagsCsv` LIKE '%Ionia%' THEN 'Ionia'
+                        WHEN `tagsCsv` LIKE '%Ixtal%' THEN 'Ixtal'
+                        WHEN `tagsCsv` LIKE '%Zaun%' THEN 'Zaun'
+                        ELSE NULL
+                    END
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): RiftboundDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 RiftboundDatabase::class.java,
                 "riftbound_vault.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

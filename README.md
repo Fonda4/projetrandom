@@ -1,65 +1,71 @@
-# Riftbound Vault — V1.1 (`v1.1.0`)
+# Riftbound Vault — V1.2 (`v1.2.0`)
 
-Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v5 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour cataloguer sa collection de cartes **Riftbound: League of Legends TCG**, estimer sa valeur de revente en temps réel et construire ses decks avec des analytics dédiés.
+Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie sans prix (*Mode Musée*), fiche univers & variantes, et suivi complet des cotes et decks.
 
 ---
 
-## Aperçu visuel (`v1.1.0`)
+## Galerie des 10 thèmes Runeterra (`v1.2.0`)
+
+<p align="center">
+  <img src="docs/images/v12_themes_gallery.png" width="100%" alt="Galerie des 10 thèmes Runeterra (Hextech, Ixtal, Ionia, Freljord, Demacia Clair, Îles Obscures, Noxus, Shurima, Néant, Targon)" />
+</p>
+
+## Aperçu des fonctionnalités (`v1.2.0`)
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/collection.png" width="210" alt="Classeur & Valeur" /><br /><sub><b>Classeur & Valorisation</b></sub></td>
-    <td align="center"><img src="docs/images/catalog.png" width="210" alt="Catalogue 1 842 cartes" /><br /><sub><b>Catalogue (1 842+ cartes)</b></sub></td>
-    <td align="center"><img src="docs/images/card-detail.png" width="210" alt="Fiche 3D & Watchlist" /><br /><sub><b>Fiche 3D & Quick Actions</b></sub></td>
-    <td align="center"><img src="docs/images/set-completion.png" width="210" alt="Complétion par extension" /><br /><sub><b>Complétion par extension</b></sub></td>
+    <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Mode Musée" /><br /><sub><b>Demacia Clair & Mode Musée</b></sub></td>
+    <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair (prix visibles)" /><br /><sub><b>Catalogue (prix conservés)</b></sub></td>
+    <td align="center"><img src="docs/images/v12_catalog_regions.png" width="210" alt="Exploration par Régions & Champions" /><br /><sub><b>Explorer : Régions & Champions</b></sub></td>
+    <td align="center"><img src="docs/images/v12_card_detail_fan.png" width="210" alt="Fiche Carte Fan (Région, Univers, Variantes)" /><br /><sub><b>Fiche Carte : ❤️, Région & Univers</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/deck-detail.png" width="210" alt="Decks & Analytics" /><br /><sub><b>Decks, Zones & Analytics</b></sub></td>
+    <td align="center"><img src="docs/images/v12_card_detail_bottom.png" width="210" alt="Variantes, Prix & Cartes liées" /><br /><sub><b>Variantes, Prix & Cartes liées</b></sub></td>
+    <td align="center"><img src="docs/images/v12_settings_themes.png" width="210" alt="Sélecteur de thème Runeterra" /><br /><sub><b>Sélecteur 10 thèmes (Paramètres)</b></sub></td>
+    <td align="center"><img src="docs/images/deck-detail.png" width="210" alt="Decks & Analytics" /><br /><sub><b>Decks, Couverture & Analytics</b></sub></td>
     <td align="center"><img src="docs/images/simulator.png" width="210" alt="Simulateur main de départ" /><br /><sub><b>Simulateur hypergéométrique</b></sub></td>
-    <td align="center"><img src="docs/images/settings.png" width="210" alt="Paramètres & Base de prix" /><br /><sub><b>Paramètres & Valorisation</b></sub></td>
-    <td align="center"></td>
   </tr>
 </table>
 
 ---
 
-## Nouveautés V1.1 (`v1.1.0`)
+## Nouveautés V1.2 (`v1.2.0`)
 
-### 1. Catalogue complet, Fusion TCGCSV multi-sets & Saisie rapide
-- **Catalogue unifié (`1 842+` cartes / `15` extensions)** : synchronisation **Riftcodex API** + fusion **par carte** sur l'ensemble des groupes **TCGCSV** (catégorie `89`) incluant la résolution des `tcgplayerId` sur *Vendetta (`VEN`)* et la détection fine des variantes (`Signature`, `Overnumbered`, `Alternate Art`).
-- **Suivi de complétion par extension** : modes **Standard**, **Master Set** et **Playset 3x** avec calcul du coût restant et filtre 1-tap vers les cartes manquantes.
-- **Sélection multiple & Saisie Booster** : appui long pour sélectionner plusieurs cartes et ajuster par lot (`+1`/`−1` Normal ou Foil), et dialogue **Saisie rapide par n° (Booster)** sur le catalogue complet.
-- **Filtres & tris avancés enrichis** : recherche sur le nom, numéro, **artiste** et **texte d'ambiance (*flavor*)**, filtres **Might**, **Power**, **Mots-clés** canoniques, **Surplus 3x+**, et tris **Might ↓** / **ROI % ↓**.
+### 1. 10 Thèmes régionaux de Runeterra (Paramètres uniquement)
+- **9 régions + Hextech (défaut)** : **Hextech**, **Ixtal**, **Ionia**, **Freljord**, **Demacia (Thème Clair — Marbre Pétricite, Bleu Roi & Or)**, **Îles Obscures**, **Noxus**, **Shurima**, **Néant** et **Targon**.
+- **Sélecteur exclusif dans `Paramètres`** : grille de vignettes illustrées dynamiquement par les cartes du catalogue Room + **emblèmes officiels Riot Games** (`universe.leagueoflegends.com`, mis en cache disque par Coil 3 avec fallback vectoriel hors-ligne).
+- **Contraste WCAG AA vérifié par test unitaire (`RegionThemeContrastTest`)** : `>= 4,5:1` pour tous les textes et `>= 3,0:1` pour les bordures/composants sur chacun des 10 thèmes (y compris **Demacia Clair** et le zoom 3D plein écran sur fond sombre).
+- **Transitions fluides & Domaines invariants** : animation des couleurs (`300 ms`) sans recréer l'Activity ni casser les `SharedTransitionLayout` ; les 6 couleurs sémantiques de **Domaine** (*Fury*, *Calm*, *Mind*, *Body*, *Chaos*, *Order*) restent inchangées.
+- **Identité d'en-tête** : motif géométrique subtil en `Canvas` (`RegionMotifBackground`) et emblème discret de la région active dans la `TopAppBar`.
 
-### 2. Valorisation pro, Historique 90 jours & Alertes Watchlist
-- **Base de valorisation & Liquidité** : choix entre **Prix marché**, **Prix minimum**, **Dernière vente** ou **Livré (avec port)** (`directLowPrice` inclus), calcul P/L & ROI par variante, et badge d'alerte sur les cartes peu liquides.
-- **Historique & Snapshots locaux (Room v5)** : courbe Vico d'évolution des prix sur 90 jours par carte, historique de valeur du portefeuille, et tendances **7 jours** (*same-printing* & multi-jours).
-- **Alertes de prix (Watchlist)** : seuils configurables par finition (`Normal` / `Foil`) et direction (`≤` / `≥`), vérifiés à chaque synchro avec notification locale (**Android 13+ `POST_NOTIFICATIONS`** à la demande).
-- **Résilience hors-ligne & Taux de change** : bannière d'état réseau (`NetworkMonitor`), double source FX (**Frankfurter API** + repli **open.er-api.com**), et barre d'actions rapides portrait (`− / xN / +`) sous la carte 3D.
+### 2. Mode Musée & Refonte « Fan du jeu »
+- **Mode Musée (`Masquer les prix et le ROI dans le Classeur`)** : transforme le **Classeur** (`CollectionScreen`, vitrine 3D et barre de complétion) en galerie de collectionneur (*« GALERIE DU COLLECTIONNEUR »*) sans aucune cotation ni P/L, tout en laissant les prix visibles dans le **Catalogue**, les **Decks** et la **Fiche carte**.
+- **Coups de cœur ❤️ (Room v6 + Sauvegarde JSON v3)** : bascule ❤️ sur la fiche carte, badge sur la grille, filtre rapide **Favoris**, et migration `MIGRATION_5_6` rétrocompatible.
+- **Bannière Classeur illustrée** : met en avant l'artwork de votre coup de cœur ❤️ le plus récent (ou votre pièce maîtresse) — touchez la bannière pour faire défiler vos favoris.
+- **Exploration Catalogue par Régions & Champions** : tiroir compact `Explorer : Régions (13) | Champions` illustré par les artworks et emblèmes, plus états vides/synchro illustrés par une carte aléatoire et son texte d'ambiance.
+- **Fiche Carte enrichie** : badge de **région** cliquable avec emblème, puces **Champion / Tags / Artiste** cliquables, encart dédié **Univers & Règles** (*flavor text* + illustrateur), **Galerie des Variantes**, et carrousels **Cartes liées** (*Même Champion*, *Même Région*, *Même Artiste*).
+- **Decks illustrés** : couverture visuelle automatique basée sur la **Légende** ou le **Champion** principal et badge de **région dominante**.
 
-### 3. Decks Hybrides, Zones, Simulateur & Performance
-- **Formats & Zones (repères indicatifs)** : prise en charge **Singleton** et **Construit** (`1–3x+`) avec **6 zones** (*Main Deck*, *Legend*, *Champion*, *Runes*, *Battlefields*, *Sideboard*), export/import `# Zone:` et export **Liste d'achats** des cartes manquantes.
-- **Simulateur de main de départ** : tirage d'échantillon interactif avec mulligan et probabilités **hypergéométriques** indicatives.
-- **Confort de deckbuilding** : sélecteur rapide de variante en place, badge de partage entre decks, Snackbar *Annuler* au retrait, et précalculs optimisés hors thread principal.
-
-### 4. Architecture, UI WCAG AA & Qualité technique
-- **SDK 37 & Navigation Type-Safe** : `targetSdk = 37`, Navigation Compose typée (`@Serializable AppRoute`), transitions *SharedElement* persistantes, contraste **WCAG AA ≥ 4,5:1**, gestes 3 boutons pris en charge, et défilement fluide (`60 Hz` conflated sur `Interactive3DCard`, préchargement Coil ciblant le disque).
-- **CI & Vérifications** : workflow [Android CI](.github/workflows/ci.yml), **47/47** tests unitaires / Room / Compose UI (**10** suites, `0` échec), **`0`** erreur Android Lint, APK Release minifié R8 (`~2,91 Mio`).
+### 3. Qualité & Vérifications
+- **Tests & Lint** : **53/53** tests unitaires, Room (`MIGRATION_1_6`) & Compose UI (Robolectric) répartis sur **11 suites**, **`0`** erreur Android Lint, **`0`** warning Kotlin.
+- **Audit Qualité (`/app-quality-auditor`)** : score **`9,2 / 10`**, **`0`** blocant P0, **`0`** problème majeur P1.
 
 <details>
-<summary>Socle V1 conservé (Logo Arcane Vibrant, 3D, Filtres & Sécurité)</summary>
+<summary>Socle V1.0 & V1.1 conservé (Catalogue 1 842+ cartes, 3D, Valorisation, Decks & Sécurité)</summary>
 
-- **Identité visuelle & 3D** : éventail de 3 cartes aux couleurs des Domaines (*Calm*, *Mind*, *Fury*), carte 3D gyroscopique/tactile, vitrine Classeur 3D, verre dépoli **Haze 2.2** et shimmers **Compose Shimmer 1.5**.
-- **Données & Sécurité** : chiffrement **AES-256-GCM (Android Keystore)** de la clé proxy, HTTPS strict (`network_security_config.xml`), validation stricte des URLs (`ProxyConfigValidator`, `MarketplaceLinks`), lectures bornées (`SafeJsonFileReader` `5 Mio`, `HttpClientHelper` `15 Mio`) et snapshots JSON/CDP.
+- **Catalogue unifié (`1 842+` cartes / `15` extensions)** : synchronisation **Riftcodex API** + fusion **TCGCSV** (catégorie `89`), résolution des variantes (*Signature*, *Overnumbered*, *Alternate Art*), complétion **Standard / Master Set / Playset 3x**, sélection multiple et saisie rapide Booster.
+- **Valorisation pro, Historique 90j & Watchlist** : 4 bases de valorisation, P/L & ROI par variante, courbes **Vico 3.4**, alertes de prix locales (**WorkManager** + notifications), et double source FX (**Frankfurter** / **open.er-api.com**).
+- **Decks Hybrides & Simulateur** : formats **Singleton** & **Construit** (`6` zones), import/export `# Zone:`, liste d'achats manquante, et simulateur hypergéométrique.
+- **Sécurité & 3D** : carte 3D gyroscopique/tactile (`60 Hz`), **AES-256-GCM (Android Keystore)**, HTTPS strict, `SafeJsonFileReader` (`5 Mio`), `targetSdk = 37`, navigation 3 boutons compatible.
 
 </details>
 
 ---
 
-## Installer l'application (`v1.1.0`)
+## Installer l'application (`v1.2.0`)
 
-1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.1.0) du dépôt GitHub.
-2. Téléchargez **`RiftboundVault-v1.1.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte depuis la V1.0 grâce à la migration Room `4 → 5`).
+1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.2.0) du dépôt GitHub.
+2. Téléchargez **`RiftboundVault-v1.2.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte depuis V1.0/V1.1 grâce aux migrations Room `1 → 6`).
 3. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
 
 ---
@@ -75,7 +81,7 @@ Prérequis : JDK 17+, Android SDK (`compileSdk = 37`, `targetSdk = 37`, `minSdk 
 # Compiler l'APK Release minifié (R8 + shrinkResources)
 .\gradlew.bat assembleRelease --no-daemon
 
-# Exécuter les 47 tests unitaires, Room & Compose UI (Robolectric)
+# Exécuter les 53 tests unitaires, Room & Compose UI (Robolectric)
 .\gradlew.bat testDebugUnitTest --no-daemon
 
 # Vérifier Android Lint
@@ -88,26 +94,26 @@ Prérequis : JDK 17+, Android SDK (`compileSdk = 37`, `targetSdk = 37`, `minSdk 
 
 ```text
 app/src/main/java/com/riftbound/vault/
-├── domain/model/        # Modèles purs, CardFilterEngine, DeckAnalyticsCalculator,
-│                        # PriceValuationCalculator, SetCompletionCalculator,
-│                        # OpeningHandSimulator, DeckTextCodec, RulesTextFormatter
+├── domain/model/        # Modèles purs, RegionTheme & RuneterraRegionCatalog,
+│                        # CardFilterEngine (Régions/Champions/Favoris/Liées),
+│                        # DeckAnalyticsCalculator, PriceValuationCalculator, etc.
 ├── data/
-│   ├── local/           # Room Database (v5, migrations 1→5), DAOs, Entities,
+│   ├── local/           # Room Database (v6, MIGRATION_1_2 → MIGRATION_5_6), FavoriteDao,
 │   │                    # SecretKeyStore (AES-256-GCM), SafeJsonFileReader, Prefs
 │   ├── remote/          # HybridCatalogDataSource (Riftcodex + TCGCSV multi-sets),
 │   │                    # PriceDataSource, ExchangeRateDataSource, NetworkMonitor
-│   ├── repository/      # CollectionRepository, CollectionBackupManager,
+│   ├── repository/      # CollectionRepository, CollectionBackupManager (v3 + favoris),
 │   │                    # PriceHistoryRecorder, TcgcsvLegacyReconciler
-│   └── image/           # CardImageLoader & CardImagePrefetcher (Coil 3)
+│   └── image/           # CardImageLoader & CardImagePrefetcher (Coil 3 + emblèmes)
 ├── worker/              # PriceSyncWorker (WorkManager), WatchlistNotificationHelper
 └── ui/
     ├── AppRoutes.kt     # Routes Compose @Serializable & RiftboundVaultApp
-    ├── theme/           # Theme.kt (Hextech AA) & DomainTheme.kt (Arcane Vibrant)
-    ├── components/      # FloatingHextechNavBar (Haze), Interactive3DCard, BinderFlipPager,
-    │                    # CardFilterBottomSheet, VicoCharts, DeckAnalyticsCard,
-    │                    # SetCompletionComponents, CardArtworkImage, CardSkeletonGrid
-    ├── screens/         # CollectionScreen, CatalogScreen, DecksScreen, DeckDetailScreen,
-    │                    # CardDetailScreen (+ Dialogs / PriceComponents), SettingsScreen
+    ├── theme/           # RegionPalettes (10 thèmes AA), Theme.kt, DomainTheme.kt
+    ├── components/      # RegionThemeSelector, RegionAndChampionBrowser,
+    │                    # FloatingHextechNavBar (Haze), Interactive3DCard, BinderFlipPager,
+    │                    # CardFilterBottomSheet, VicoCharts, DeckAnalyticsCard, etc.
+    ├── screens/         # CollectionScreen (Hero + Mode Musée), CatalogScreen, DecksScreen,
+    │                    # DeckDetailScreen, CardDetailScreen, SettingsScreen
     └── viewmodel/       # MainViewModel, DecksViewModel, CardDetailViewModel
 ```
 
@@ -115,4 +121,4 @@ app/src/main/java/com/riftbound/vault/
 
 ## Mention légale (Riot Games)
 
-*Riftbound Vault* est un projet communautaire non officiel créé conformément à la politique **Legal Jibber Jabber** de Riot Games. Riot Games ne cautionne ni ne sponsorise ce projet. *Riftbound*, *League of Legends* et tous les visuels associés sont des marques déposées ou droits d'auteur de Riot Games, Inc.
+*Riftbound Vault* est un projet communautaire non officiel créé conformément à la politique **Legal Jibber Jabber** de Riot Games. Riot Games ne cautionne ni ne sponsorise ce projet. *Riftbound*, *League of Legends* et tous les visuels associés (dont les emblèmes de régions issus de `universe.leagueoflegends.com`) sont des marques déposées ou droits d'auteur de Riot Games, Inc.

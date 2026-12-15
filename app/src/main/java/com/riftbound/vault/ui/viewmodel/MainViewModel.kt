@@ -13,6 +13,7 @@ import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
+import com.riftbound.vault.domain.model.ChampionShowcaseItem
 import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CollectionSortOption
 import com.riftbound.vault.domain.model.CollectionSummary
@@ -22,7 +23,11 @@ import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.domain.model.RegionShowcaseItem
+import com.riftbound.vault.domain.model.RegionTheme
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.domain.model.SetCompletionCalculator
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
@@ -159,6 +164,30 @@ class MainViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val regionRepresentativeArtworks: StateFlow<Map<RegionTheme, RiftCard>> =
+        repository.observeRegionRepresentativeArtworks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val regionShowcases: StateFlow<List<RegionShowcaseItem>> = allCardsFlow
+        .map { cards -> CardFilterEngine.computeRegionShowcases(cards) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val championShowcases: StateFlow<List<ChampionShowcaseItem>> = allCardsFlow
+        .map { cards -> CardFilterEngine.computeChampionShowcases(cards) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val spotlightCard: StateFlow<RiftCard?> = allCardsFlow
+        .map { cards ->
+            cards.map { it.card }
+                .filter { it.imageUrl.isNotBlank() && !it.flavorText.isNullOrBlank() }
+                .let { pool -> if (pool.isEmpty()) null else pool.random() }
+        }
+        .distinctUntilChanged { old, new -> (old != null) == (new != null) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val debouncedCollectionFilter = _collectionFilter.debounceSearchOnly()
 
     private val debouncedCatalogFilter = _catalogFilter.debounceSearchOnly()
@@ -291,7 +320,7 @@ class MainViewModel(
                 )
             }
             suspendRunCatching {
-                val urls = repository.getOwnedImageUrls()
+                val urls = (repository.getOwnedImageUrls() + RuneterraRegionCatalog.allCrestUrls).distinct()
                 val ok = prefetcher.prefetchUrls(urls) { done, total ->
                     _syncState.update { it.copy(imagePrefetchProgress = "$done / $total images") }
                 }
@@ -485,6 +514,43 @@ class MainViewModel(
         viewModelScope.launch {
             repository.clearManualFxOverride()
             syncPricesNow(force = true)
+        }
+    }
+
+    fun updateRegionTheme(theme: RegionTheme) {
+        viewModelScope.launch {
+            repository.updateRegionTheme(theme)
+        }
+    }
+
+    fun updateHideCollectionPrices(hide: Boolean) {
+        viewModelScope.launch {
+            repository.updateHideCollectionPrices(hide)
+        }
+    }
+
+    fun toggleFavorite(cardId: String) {
+        viewModelScope.launch {
+            val isNowFav = repository.toggleFavorite(cardId)
+            emitMessage(if (isNowFav) "Ajoutée aux favoris ❤️." else "Retirée des favoris.")
+        }
+    }
+
+    fun filterCatalogByRegion(regionKey: String) {
+        _catalogFilter.update {
+            CatalogFilterState(
+                selectedRegions = setOf(regionKey),
+                sortOption = CollectionSortOption.SET_NUMBER
+            )
+        }
+    }
+
+    fun filterCatalogByChampion(championName: String) {
+        _catalogFilter.update {
+            CatalogFilterState(
+                selectedChampion = championName,
+                sortOption = CollectionSortOption.SET_NUMBER
+            )
         }
     }
 

@@ -70,7 +70,8 @@ fun BinderFlipPager(
     onIncrementCard: (CardWithCollection) -> Unit,
     onDecrementCard: (CardWithCollection) -> Unit,
     modifier: Modifier = Modifier,
-    bottomPadding: androidx.compose.ui.unit.Dp = 104.dp
+    bottomPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    hidePrices: Boolean = false
 ) {
     if (cards.isEmpty()) return
 
@@ -220,21 +221,23 @@ fun BinderFlipPager(
                                 }
                             }
 
-                            Surface(
-                                color = Color(0xE60A101F),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, domainStyle.glow.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = priceText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (valuation.unitPriceInDisplayCurrency != null) PositiveGreen else Color(0xFFCBD5E1),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                            if (!hidePrices) {
+                                Surface(
+                                    color = Color(0xE60A101F),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, domainStyle.glow.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = priceText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (valuation.unitPriceInDisplayCurrency != null) PositiveGreen else Color(0xFFCBD5E1),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -244,13 +247,14 @@ fun BinderFlipPager(
                             text = card.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF1F5F9),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${card.displayNumber} • ${card.cardType} • ${card.rarity}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color(0xFFA8B8CE),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

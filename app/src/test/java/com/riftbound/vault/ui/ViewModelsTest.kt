@@ -65,6 +65,7 @@ class ViewModelsTest {
             collectionDao = db.collectionDao(),
             priceDao = db.priceDao(),
             deckDao = db.deckDao(),
+            favoriteDao = db.favoriteDao(),
             prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
             catalogDataSource = object : CatalogDataSource {
                 override suspend fun fetchSets() = emptyList<CardSetEntity>()
@@ -227,5 +228,36 @@ class ViewModelsTest {
             vm.collectionCards.first { list -> list.size == 2 && list.all { it.totalQuantity >= 2 } && list.first { it.card.id == "c1" }.totalQuantity == 3 }
         }
         assertEquals(3, doubled.first { it.card.id == "c1" }.totalQuantity)
+    }
+
+    @Test
+    fun `MainViewModel manages regionTheme, Mode Musee, favorites, and region-champion filters`() = runBlocking {
+        val c1 = CardEntity("c1", "ogn-012", "1012", "OGN", "Origins", 12, "Garen", "Garen", "Rare", "Unit", "Champion", "Order", "Unit,Demacia", 5, 5, 1, null, null, "", null, "portrait", false, false, false, null, "Demacia")
+        val c2 = CardEntity("c2", "ogn-045", "1045", "OGN", "Origins", 45, "Lux", "Lux", "Rare", "Unit", "Champion", "Mind", "Unit,Ionia", 4, 4, 1, null, null, "", null, "portrait", false, false, false, null, "Ionia")
+        db.catalogDao().upsertCards(listOf(c1, c2))
+
+        val vm = MainViewModel(repo, imagePrefetcher = null, autoBootstrap = false)
+        withTimeout(5_000) { vm.catalogCards.first { it.size == 2 } }
+
+        vm.updateRegionTheme(com.riftbound.vault.domain.model.RegionTheme.DEMACIA)
+        vm.updateHideCollectionPrices(true)
+        val prefs = withTimeout(5_000) {
+            vm.preferences.first { it.regionTheme == com.riftbound.vault.domain.model.RegionTheme.DEMACIA && it.hideCollectionPrices }
+        }
+        assertTrue(prefs.hideCollectionPrices)
+
+        vm.toggleFavorite("c1")
+        val favCard = withTimeout(5_000) {
+            vm.catalogCards.first { list -> list.firstOrNull { it.card.id == "c1" }?.isFavorite == true }
+        }
+        assertTrue(favCard.first { it.card.id == "c1" }.isFavorite)
+
+        vm.filterCatalogByRegion("Demacia")
+        val demaciaOnly = withTimeout(5_000) { vm.catalogCards.first { it.size == 1 } }
+        assertEquals("c1", demaciaOnly.single().card.id)
+
+        vm.filterCatalogByChampion("Lux")
+        val luxOnly = withTimeout(5_000) { vm.catalogCards.first { it.size == 1 && it.single().card.id == "c2" } }
+        assertEquals("c2", luxOnly.single().card.id)
     }
 }

@@ -40,10 +40,7 @@ import com.riftbound.vault.ui.components.VicoPriceHistoryLineChart
 import com.riftbound.vault.ui.components.formatDayEpoch
 import com.riftbound.vault.ui.components.friendlyPriceSourceLabel
 import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -63,10 +60,11 @@ internal fun ResalePriceRow(
         return (if (wasConverted) "~" else "") + displayCurrency.format(converted)
     }
 
+    val posColor = MaterialTheme.regionChrome.positiveAccent
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         shape = RoundedCornerShape(10.dp),
-        border = if (price.isIlliquid) BorderStroke(1.dp, HextechGoldLight.copy(alpha = 0.45f)) else null,
+        border = if (price.isIlliquid) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
@@ -98,14 +96,14 @@ internal fun ResalePriceRow(
                     }
                     if (price.isIlliquid) {
                         Surface(
-                            color = Color(0xFF332709),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(0.75.dp, HextechGoldLight.copy(alpha = 0.65f))
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
                         ) {
                             Text(
                                 text = "⚠ Faible stock",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = HextechGoldLight,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
@@ -116,7 +114,7 @@ internal fun ResalePriceRow(
                     text = "Marché : ${fmt(price.marketPrice)}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = PositiveGreen
+                    color = posColor
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -127,7 +125,7 @@ internal fun ResalePriceRow(
             ) {
                 Text("Min : ${fmt(price.lowPrice)}", style = MaterialTheme.typography.labelSmall)
                 price.directLowPrice?.let {
-                    Text("Direct : ${fmt(it)}", style = MaterialTheme.typography.labelSmall, color = HextechGoldLight)
+                    Text("Direct : ${fmt(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Text("Médian : ${fmt(price.midPrice)}", style = MaterialTheme.typography.labelSmall)
                 Text("Max : ${fmt(price.highPrice)}", style = MaterialTheme.typography.labelSmall)
@@ -146,7 +144,7 @@ internal fun ResalePriceRow(
                             text = "Livré dès : ${fmt(shipped)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = RunicTeal
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                     price.listingsCount?.let { count ->
@@ -203,9 +201,10 @@ internal fun PriceHistoryCard(
 
     if (filtered.size < 2) return
 
+    val posColor = MaterialTheme.regionChrome.positiveAccent
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, RunicTeal.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -217,7 +216,7 @@ internal fun PriceHistoryCard(
                 Text(
                     text = "HISTORIQUE DES PRIX",
                     style = MaterialTheme.typography.labelSmall,
-                    color = RunicTeal,
+                    color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.semantics { heading() }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -227,8 +226,8 @@ internal fun PriceHistoryCard(
                             onClick = { rangeDays = days },
                             label = { Text(label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF103837),
-                                selectedLabelColor = RunicTeal
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         )
                     }
@@ -238,7 +237,7 @@ internal fun PriceHistoryCard(
             VicoPriceHistoryLineChart(
                 labels = filtered.map { it.first },
                 values = filtered.map { it.second },
-                lineColor = PositiveGreen,
+                lineColor = posColor,
                 currencySymbol = displayCurrency.symbol,
                 modifier = Modifier
                     .fillMaxWidth()

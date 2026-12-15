@@ -20,6 +20,33 @@ interface CatalogDao {
     @Query("SELECT * FROM cards ORDER BY setId ASC, collectorNumber ASC, name ASC")
     fun observeAllCards(): Flow<List<CardEntity>>
 
+    @Query(
+        """
+        SELECT * FROM cards
+        WHERE primaryRegion = :regionKey AND imageUrl != ''
+        ORDER BY
+            CASE WHEN supertype = 'Champion' OR cardType = 'Legend' THEN 0 ELSE 1 END,
+            isAlternateArt DESC,
+            isOvernumbered DESC,
+            collectorNumber ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRepresentativeCardsForRegion(regionKey: String, limit: Int = 3): List<CardEntity>
+
+    @Query(
+        """
+        SELECT * FROM cards
+        WHERE primaryRegion IS NOT NULL AND imageUrl != ''
+        ORDER BY
+            CASE WHEN supertype = 'Champion' OR cardType = 'Legend' THEN 0 ELSE 1 END,
+            isAlternateArt DESC,
+            isOvernumbered DESC,
+            collectorNumber ASC
+        """
+    )
+    fun observeRegionTaggedCards(): Flow<List<CardEntity>>
+
     @Query("SELECT * FROM cards WHERE id = :cardId LIMIT 1")
     fun observeCardById(cardId: String): Flow<CardEntity?>
 

@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,12 +59,10 @@ import com.riftbound.vault.domain.model.CatalogFilterState
 import com.riftbound.vault.domain.model.CollectionSortOption
 import com.riftbound.vault.domain.model.OwnershipFilter
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.DangerRed
+import com.riftbound.vault.ui.theme.regionChrome
 
 @Composable
 fun SearchAndFilterHeader(
@@ -112,7 +112,7 @@ fun SearchAndFilterHeader(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = HextechGoldLight
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -121,11 +121,11 @@ fun SearchAndFilterHeader(
             Box {
                 Surface(
                     color = if (activeCount > 0)
-                        HextechGold.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(
                         width = if (activeCount > 0) 1.4.dp else 1.dp,
-                        color = if (activeCount > 0) HextechGoldLight else MaterialTheme.colorScheme.outline
+                        color = if (activeCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     )
                 ) {
                     IconButton(
@@ -146,13 +146,13 @@ fun SearchAndFilterHeader(
                         Icon(
                             painter = painterResource(R.drawable.ic_filter_list),
                             contentDescription = "Filtres avancés",
-                            tint = if (activeCount > 0) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                            tint = if (activeCount > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
                 if (activeCount > 0) {
                     Surface(
-                        color = HextechGold,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -163,7 +163,7 @@ fun SearchAndFilterHeader(
                             text = "$activeCount",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1200),
+                            color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -190,7 +190,7 @@ fun SearchAndFilterHeader(
                         Icon(
                             painter = painterResource(R.drawable.ic_sort),
                             contentDescription = "Trier la liste",
-                            tint = HextechGoldLight
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -204,7 +204,7 @@ fun SearchAndFilterHeader(
                                 Text(
                                     text = if (option == filter.sortOption) "✓ ${option.label}" else option.label,
                                     fontWeight = if (option == filter.sortOption) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (option == filter.sortOption) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                                    color = if (option == filter.sortOption) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                             },
                             onClick = {
@@ -263,6 +263,46 @@ fun SearchAndFilterHeader(
                 }
             }
 
+            // Quick Favorites ❤️ toggle chip
+            Surface(
+                color = if (filter.onlyFavorites) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(
+                    width = if (filter.onlyFavorites) 1.5.dp else 1.dp,
+                    color = if (filter.onlyFavorites) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .toggleable(
+                        value = filter.onlyFavorites,
+                        role = Role.Checkbox,
+                        onValueChange = { next ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFilterChange { it.copy(onlyFavorites = next) }
+                        }
+                    )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (filter.onlyFavorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = null,
+                        tint = if (filter.onlyFavorites) MaterialTheme.colorScheme.error else DangerRed,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Favoris",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (filter.onlyFavorites) FontWeight.Bold else FontWeight.Medium,
+                        color = if (filter.onlyFavorites) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
             domains.forEach { domain ->
                 val isSelected = filter.selectedDomains.any { it.equals(domain, ignoreCase = true) }
                 val style = ArcaneDomainPalette.forDomain(domain)
@@ -308,7 +348,7 @@ fun SearchAndFilterHeader(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, HextechGold.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 40.dp)
                     .clip(RoundedCornerShape(999.dp))
@@ -322,7 +362,7 @@ fun SearchAndFilterHeader(
                         text = "Sets, Types, Stats…",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -336,6 +376,8 @@ fun SearchAndFilterHeader(
             filter.minMight != null ||
             filter.maxMight != null ||
             filter.selectedKeywords.isNotEmpty() ||
+            filter.selectedRegions.isNotEmpty() ||
+            !filter.selectedChampion.isNullOrBlank() ||
             filter.selectedRarities.isNotEmpty() ||
             filter.onlyFoilOrSpecial ||
             filter.onlyPriced ||
@@ -351,17 +393,32 @@ fun SearchAndFilterHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                filter.selectedRegions.sorted().forEach { regionKey ->
+                    val label = RuneterraRegionCatalog.findByKey(regionKey)?.displayName ?: regionKey
+                    RemovableFilterPill(
+                        label = "Région : $label",
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onRemove = { onFilterChange { it.toggleRegion(regionKey) } }
+                    )
+                }
+                filter.selectedChampion?.takeIf { it.isNotBlank() }?.let { champ ->
+                    RemovableFilterPill(
+                        label = "Champion : $champ",
+                        accent = MaterialTheme.colorScheme.primary,
+                        onRemove = { onFilterChange { it.withChampion(null) } }
+                    )
+                }
                 filter.selectedSetIds.sorted().forEach { setId ->
                     RemovableFilterPill(
                         label = "Set : $setId",
-                        accent = HextechGoldLight,
+                        accent = MaterialTheme.colorScheme.primary,
                         onRemove = { onFilterChange { it.toggleSet(setId) } }
                     )
                 }
                 filter.selectedCardTypes.sorted().forEach { type ->
                     RemovableFilterPill(
                         label = type,
-                        accent = RunicTeal,
+                        accent = MaterialTheme.colorScheme.secondary,
                         onRemove = { onFilterChange { it.toggleCardType(type) } }
                     )
                 }
@@ -369,7 +426,7 @@ fun SearchAndFilterHeader(
                     val label = if (energy == 7) "Énergie 7+" else "Énergie $energy"
                     RemovableFilterPill(
                         label = label,
-                        accent = HextechGoldLight,
+                        accent = MaterialTheme.colorScheme.primary,
                         onRemove = { onFilterChange { it.toggleEnergy(energy) } }
                     )
                 }
@@ -377,7 +434,7 @@ fun SearchAndFilterHeader(
                     val label = if (power == 3) "Power 3+" else "Power $power"
                     RemovableFilterPill(
                         label = label,
-                        accent = RunicTeal,
+                        accent = MaterialTheme.colorScheme.secondary,
                         onRemove = { onFilterChange { it.togglePower(power) } }
                     )
                 }
@@ -389,42 +446,42 @@ fun SearchAndFilterHeader(
                     }
                     RemovableFilterPill(
                         label = label,
-                        accent = HextechGoldLight,
+                        accent = MaterialTheme.colorScheme.primary,
                         onRemove = { onFilterChange { it.withMightBounds(null, null) } }
                     )
                 }
                 filter.selectedKeywords.sorted().forEach { kw ->
                     RemovableFilterPill(
                         label = kw,
-                        accent = FoilPurple,
+                        accent = MaterialTheme.colorScheme.tertiary,
                         onRemove = { onFilterChange { it.toggleKeyword(kw) } }
                     )
                 }
                 filter.selectedRarities.sorted().forEach { rarity ->
                     RemovableFilterPill(
                         label = rarity,
-                        accent = HextechGoldLight,
+                        accent = MaterialTheme.colorScheme.primary,
                         onRemove = { onFilterChange { it.toggleRarity(rarity) } }
                     )
                 }
                 if (filter.onlyFoilOrSpecial) {
                     RemovableFilterPill(
                         label = "Foil / Alt / Sig",
-                        accent = FoilPurple,
+                        accent = MaterialTheme.colorScheme.tertiary,
                         onRemove = { onFilterChange { it.copy(onlyFoilOrSpecial = false) } }
                     )
                 }
                 if (filter.onlyPriced) {
                     RemovableFilterPill(
                         label = "Cotées",
-                        accent = PositiveGreen,
+                        accent = MaterialTheme.regionChrome.positiveAccent,
                         onRemove = { onFilterChange { it.copy(onlyPriced = false) } }
                     )
                 }
                 if (filter.ownershipFilter != OwnershipFilter.ALL) {
                     RemovableFilterPill(
                         label = filter.ownershipFilter.label,
-                        accent = RunicTeal,
+                        accent = MaterialTheme.colorScheme.secondary,
                         onRemove = { onFilterChange { it.copy(ownershipFilter = OwnershipFilter.ALL) } }
                     )
                 }
@@ -454,7 +511,7 @@ private fun RemovableFilterPill(
     onRemove: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF141D34),
+        color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
         modifier = Modifier

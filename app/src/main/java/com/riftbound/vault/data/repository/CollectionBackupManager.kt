@@ -3,7 +3,9 @@ package com.riftbound.vault.data.repository
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
 import com.riftbound.vault.data.local.toDomain
 import com.riftbound.vault.domain.model.CardCondition
@@ -21,16 +23,18 @@ internal class CollectionBackupManager(
     private val collectionDao: CollectionDao,
     private val deckDao: DeckDao,
     private val json: Json,
-    private val transactionRunner: suspend (suspend () -> Unit) -> Unit
+    private val transactionRunner: suspend (suspend () -> Unit) -> Unit,
+    private val favoriteDao: FavoriteDao? = null
 ) {
     suspend fun exportCollectionJson(): String {
         val owned = collectionDao.getAllOwned()
         val cardsById = catalogDao.getAllCards().associateBy { it.id }
         val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
         val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
+        val favorites = favoriteDao?.getAllFavorites().orEmpty()
 
         val backup = CollectionBackupDto(
-            formatVersion = 2,
+            formatVersion = 3,
             exportedAt = System.currentTimeMillis(),
             items = owned.map { entity ->
                 CollectionBackupItemDto(
@@ -63,7 +67,9 @@ internal class CollectionBackupManager(
                         )
                     }
                 )
-            }
+            },
+            favoriteCardIds = favorites.map { it.cardId },
+            favoriteRiftboundIds = favorites.map { cardsById[it.cardId]?.riftboundId.orEmpty() }
         )
         return json.encodeToString(backup)
     }
@@ -152,13 +158,28 @@ internal class CollectionBackupManager(
             Triple(deckEntity, deckIdPairs, quantities to zones)
         }
 
+        val favoriteEntities = backup.favoriteCardIds.mapIndexedNotNull { idx, cid ->
+            val fallbackRid = backup.favoriteRiftboundIds.getOrNull(idx).orEmpty()
+            val resolved = byId[cid]
+                ?: fallbackRid.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                ?: return@mapIndexedNotNull null
+            FavoriteCardEntity(
+                cardId = resolved.id,
+                favoritedAt = (now - idx).coerceAtLeast(1L)
+            )
+        }.distinctBy { it.cardId }
+
         transactionRunner {
             if (replaceExisting) {
                 collectionDao.clearAllOwned()
                 deckDao.clearAllSpecializedDecks()
+                favoriteDao?.clearAllFavorites()
             }
             if (validEntities.isNotEmpty()) {
                 collectionDao.upsertOwnedAll(validEntities)
+            }
+            if (favoriteEntities.isNotEmpty()) {
+                favoriteDao?.upsertFavorites(favoriteEntities)
             }
             preparedDecks.forEach { (deckEntity, deckIdPairs, qtyZones) ->
                 deckDao.upsertDeck(deckEntity)

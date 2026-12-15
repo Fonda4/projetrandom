@@ -29,9 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.riftbound.vault.R
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechSurfaceVariant
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 
 @Composable
@@ -44,9 +41,9 @@ fun SyncStatusBanner(
     Column(modifier = modifier.fillMaxWidth()) {
         if (!isOnline) {
             Surface(
-                color = HextechSurfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, HextechGold.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -59,14 +56,14 @@ fun SyncStatusBanner(
                     Icon(
                         painter = painterResource(R.drawable.ic_visibility_off),
                         contentDescription = null,
-                        tint = HextechGoldLight,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Mode hors-ligne actif — données locales et images en cache utilisées",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFFE2E8F0)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -98,7 +95,7 @@ fun SyncStatusBanner(
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        color = HextechGold
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }

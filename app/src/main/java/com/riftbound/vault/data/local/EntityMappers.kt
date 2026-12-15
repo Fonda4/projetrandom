@@ -75,7 +75,8 @@ fun CardEntity.toDomain(): RiftCard = RiftCard(
     isAlternateArt = isAlternateArt,
     isOvernumbered = isOvernumbered,
     isSignature = isSignature,
-    updatedOn = updatedOn
+    updatedOn = updatedOn,
+    primaryRegion = primaryRegion
 )
 
 fun OwnedCardEntity.toDomain(): OwnedCopy = OwnedCopy(

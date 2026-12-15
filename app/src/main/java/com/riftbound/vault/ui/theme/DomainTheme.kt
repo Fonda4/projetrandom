@@ -157,13 +157,19 @@ object ArcaneDomainPalette {
             )
         )
 
-    fun deckCardBackgroundBrush(dominantDomains: List<String>, isGeneral: Boolean): Brush {
+    fun deckCardBackgroundBrush(
+        dominantDomains: List<String>,
+        isGeneral: Boolean,
+        surfaceFallback: Color = HextechSurface,
+        generalTop: Color = Color(0xFF10333B),
+        generalMid: Color = Color(0xFF15223D)
+    ): Brush {
         if (isGeneral) {
             return Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF10333B),
-                    Color(0xFF15223D),
-                    HextechSurface
+                    generalTop,
+                    generalMid,
+                    surfaceFallback
                 )
             )
         }
@@ -173,15 +179,20 @@ object ArcaneDomainPalette {
             colors = listOf(
                 primary.surfaceTop,
                 (secondary?.surfaceTop ?: primary.surfaceBottom).copy(alpha = 0.92f),
-                HextechSurface
+                surfaceFallback
             )
         )
     }
 
-    fun deckCardBorderBrush(dominantDomains: List<String>, isGeneral: Boolean): Brush {
+    fun deckCardBorderBrush(
+        dominantDomains: List<String>,
+        isGeneral: Boolean,
+        primaryFallback: Color = HextechGold,
+        secondaryFallback: Color = RunicTeal
+    ): Brush {
         if (isGeneral) {
             return Brush.linearGradient(
-                colors = listOf(RunicTeal.copy(alpha = 0.85f), HextechGold.copy(alpha = 0.65f))
+                colors = listOf(secondaryFallback.copy(alpha = 0.85f), primaryFallback.copy(alpha = 0.65f))
             )
         }
         val primary = forDomain(dominantDomains.firstOrNull())
@@ -203,9 +214,9 @@ fun DomainPillBadge(
 ) {
     val style = ArcaneDomainPalette.forDomain(domain)
     Surface(
-        color = style.primary.copy(alpha = 0.18f),
+        color = style.surfaceTop.copy(alpha = 0.94f),
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, style.glow.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, style.primary.copy(alpha = 0.85f)),
         modifier = modifier
     ) {
         Text(

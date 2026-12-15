@@ -4,10 +4,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class CollectionBackupDto(
-    val formatVersion: Int = 2,
+    val formatVersion: Int = 3,
     val exportedAt: Long,
     val items: List<CollectionBackupItemDto> = emptyList(),
-    val decks: List<DeckBackupDto> = emptyList()
+    val decks: List<DeckBackupDto> = emptyList(),
+    val favoriteCardIds: List<String> = emptyList(),
+    val favoriteRiftboundIds: List<String> = emptyList()
 )
 
 @Serializable

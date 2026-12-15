@@ -23,9 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechSurfaceHigh
-import com.riftbound.vault.ui.theme.HextechSurfaceVariant
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
@@ -51,7 +48,7 @@ fun CardSkeletonGridItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.716f)
-                    .background(HextechSurfaceVariant)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             Column(
                 modifier = Modifier
@@ -64,7 +61,7 @@ fun CardSkeletonGridItem(
                         .fillMaxWidth(0.78f)
                         .height(if (compact) 11.dp else 13.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(HextechSurfaceHigh)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -75,7 +72,7 @@ fun CardSkeletonGridItem(
                             .width(if (compact) 46.dp else 68.dp)
                             .height(10.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(HextechSurfaceVariant)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                     if (!compact) {
                         Box(
@@ -83,7 +80,7 @@ fun CardSkeletonGridItem(
                                 .width(28.dp)
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(HextechGold.copy(alpha = 0.25f))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                         )
                     }
                 }

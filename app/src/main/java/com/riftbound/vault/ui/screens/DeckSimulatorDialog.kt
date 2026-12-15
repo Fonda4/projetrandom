@@ -37,11 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.riftbound.vault.domain.model.DeckCardEntry
 import com.riftbound.vault.domain.model.OpeningHandSimulator
 import com.riftbound.vault.ui.components.CardArtworkImage
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import kotlin.math.roundToInt
 
 /**
@@ -67,7 +63,7 @@ internal fun DeckSimulatorDialog(
                 Text(
                     text = "Simulation statistique indicative sur ${hand.librarySize} cartes du Main Deck (tirage ${hand.handSize} cartes).",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (hand.librarySize == 0) {
@@ -79,7 +75,7 @@ internal fun DeckSimulatorDialog(
                     Text(
                         text = "Échantillon (touchez une carte pour la mulligan)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
 
                     Row(
@@ -93,7 +89,7 @@ internal fun DeckSimulatorDialog(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     width = if (marked) 2.dp else 1.dp,
-                                    color = if (marked) HextechGoldLight else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -125,7 +121,7 @@ internal fun DeckSimulatorDialog(
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = if (marked) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                                        color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -151,7 +147,10 @@ internal fun DeckSimulatorDialog(
                                     hand = OpeningHandSimulator.applyMulligan(hand, selectedForMulligan)
                                     selectedForMulligan = emptySet()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = HextechGold),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Mulligan (${selectedForMulligan.size})")
@@ -164,8 +163,9 @@ internal fun DeckSimulatorDialog(
                         Text(
                             text = "Probabilités hypergéométriques",
                             style = MaterialTheme.typography.labelMedium,
-                            color = RunicTeal
+                            color = MaterialTheme.colorScheme.secondary
                         )
+                        val posColor = MaterialTheme.regionChrome.positiveAccent
                         hand.categoryOdds.forEach { odds ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -177,7 +177,7 @@ internal fun DeckSimulatorDialog(
                                     Text(
                                         text = "${odds.copiesInLibrary} ex. dans le Main Deck",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
@@ -185,13 +185,13 @@ internal fun DeckSimulatorDialog(
                                         text = "≥ 1 : ${odds.atLeastOnePercent.roundToInt()} %",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = PositiveGreen
+                                        color = posColor
                                     )
                                     if (odds.copiesInLibrary >= 2) {
                                         Text(
                                             text = "≥ 2 : ${odds.atLeastTwoPercent.roundToInt()} %",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }

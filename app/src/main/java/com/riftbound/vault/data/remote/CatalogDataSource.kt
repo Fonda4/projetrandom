@@ -2,6 +2,7 @@ package com.riftbound.vault.data.remote
 
 import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -112,7 +113,8 @@ class RiftcodexCatalogDataSource(
         isAlternateArt = metadata?.alternateArt == true,
         isOvernumbered = metadata?.overnumbered == true,
         isSignature = metadata?.signature == true,
-        updatedOn = metadata?.updatedOn
+        updatedOn = metadata?.updatedOn,
+        primaryRegion = RuneterraRegionCatalog.detectPrimaryRegion(tags)
     )
 
     companion object {

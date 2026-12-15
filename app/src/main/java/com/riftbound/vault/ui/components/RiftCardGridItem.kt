@@ -20,14 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,10 +49,10 @@ import androidx.compose.ui.unit.sp
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
+import com.riftbound.vault.ui.theme.DangerRed
 import com.riftbound.vault.ui.theme.FoilPurple
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechNavy
 import com.riftbound.vault.ui.theme.PositiveGreen
 import com.valentinilk.shimmer.Shimmer
 
@@ -66,7 +69,8 @@ fun RiftCardGridItem(
     sharedShimmer: Shimmer? = null,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    hidePrices: Boolean = false
 ) {
     val haptics = LocalHapticFeedback.current
     val card = item.card
@@ -83,9 +87,11 @@ fun RiftCardGridItem(
 
     val domainStyle = remember(card.domains) { ArcaneDomainPalette.forCard(card) }
     val cardBackdrop = remember(card.id, card.domains) { ArcaneDomainPalette.cardBackgroundBrush(card) }
-    val borderBrush = remember(card.id, card.domains, item.totalQuantity > 0, item.hasFoil, isSelected) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val borderBrush = remember(card.id, card.domains, item.totalQuantity > 0, item.hasFoil, isSelected, primaryColor) {
         if (isSelected) {
-            Brush.linearGradient(colors = listOf(HextechGoldLight, HextechGold))
+            Brush.linearGradient(colors = listOf(primaryColor, primaryColor.copy(alpha = 0.7f)))
         } else {
             ArcaneDomainPalette.cardBorderBrush(
                 card = card,
@@ -130,7 +136,8 @@ fun RiftCardGridItem(
             }
             .then(interactionModifier)
     ) {
-        Column {
+        CompositionLocalProvider(LocalContentColor provides Color(0xFFF1F5F9)) {
+            Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,9 +156,9 @@ fun RiftCardGridItem(
                 // Selection mode checkmark OR Special variant badge (WCAG AA contrast)
                 if (isSelectionMode) {
                     Surface(
-                        color = if (isSelected) HextechGold else Color(0xD90A101F),
+                        color = if (isSelected) primaryColor else Color(0xD90A101F),
                         shape = CircleShape,
-                        border = BorderStroke(1.5.dp, if (isSelected) HextechGoldLight else Color(0xFF94A3B8)),
+                        border = BorderStroke(1.5.dp, if (isSelected) primaryColor else Color(0xFF94A3B8)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(if (compact) 5.dp else 7.dp)
@@ -162,7 +169,7 @@ fun RiftCardGridItem(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Sélectionnée",
-                                    tint = HextechNavy,
+                                    tint = onPrimaryColor,
                                     modifier = Modifier.size(if (compact) 14.dp else 16.dp)
                                 )
                             }
@@ -210,49 +217,73 @@ fun RiftCardGridItem(
                     }
                 }
 
-                // Top-right owned count badge
-                if (item.totalQuantity > 0) {
-                    Surface(
-                        color = HextechGold,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(if (compact) 4.dp else 6.dp)
-                    ) {
-                        Text(
-                            text = "x${item.totalQuantity}",
-                            style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp) else MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1200),
-                            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp)
-                        )
+                // Top-right favorite ❤️ + owned count badge
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(if (compact) 4.dp else 6.dp)
+                ) {
+                    if (item.isFavorite) {
+                        Surface(
+                            color = Color(0xE60A101F),
+                            shape = CircleShape,
+                            border = BorderStroke(0.8.dp, DangerRed.copy(alpha = 0.7f)),
+                            modifier = Modifier.size(if (compact) 20.dp else 24.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = "Carte favorite",
+                                    tint = DangerRed,
+                                    modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (item.totalQuantity > 0) {
+                        Surface(
+                            color = primaryColor,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "x${item.totalQuantity}",
+                                style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp) else MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = onPrimaryColor,
+                                modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp)
+                            )
+                        }
                     }
                 }
 
-                // Bottom-right price pill with WCAG AA contrast + illiquidity mark
-                Surface(
-                    color = Color(0xE60A101F),
-                    shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
-                    border = BorderStroke(0.75.dp, domainStyle.glow.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(if (compact) 4.dp else 6.dp)
-                ) {
-                    Text(
-                        text = if (valuation.isIlliquid && valuation.unitPriceInDisplayCurrency != null) {
-                            "⚠ $priceText"
-                        } else {
-                            priceText
-                        },
-                        style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp) else MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = when {
-                            valuation.unitPriceInDisplayCurrency == null -> Color(0xFFCBD5E1)
-                            valuation.isIlliquid -> HextechGoldLight
-                            else -> PositiveGreen
-                        },
-                        modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 2.dp else 3.dp)
-                    )
+                // Bottom-right price pill with WCAG AA contrast + illiquidity mark (hidden in Mode Musée)
+                if (!hidePrices) {
+                    Surface(
+                        color = Color(0xE60A101F),
+                        shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
+                        border = BorderStroke(0.75.dp, domainStyle.glow.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(if (compact) 4.dp else 6.dp)
+                    ) {
+                        Text(
+                            text = if (valuation.isIlliquid && valuation.unitPriceInDisplayCurrency != null) {
+                                "⚠ $priceText"
+                            } else {
+                                priceText
+                            },
+                            style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp) else MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                valuation.unitPriceInDisplayCurrency == null -> Color(0xFFCBD5E1)
+                                valuation.isIlliquid -> HextechGoldLight
+                                else -> PositiveGreen
+                            },
+                            modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 2.dp else 3.dp)
+                        )
+                    }
                 }
             }
 
@@ -285,6 +316,7 @@ fun RiftCardGridItem(
                             text = card.name,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFF1F5F9),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -333,6 +365,7 @@ fun RiftCardGridItem(
                         text = card.name,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF1F5F9),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(end = 6.dp)
@@ -345,7 +378,7 @@ fun RiftCardGridItem(
                         Text(
                             text = "${card.displayNumber} • ${card.rarity}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color(0xFFA8B8CE),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -361,6 +394,7 @@ fun RiftCardGridItem(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_remove),
                                         contentDescription = "Retirer 1 exemplaire de ${card.name}",
+                                        tint = Color(0xFFF1F5F9),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -393,6 +427,7 @@ fun RiftCardGridItem(
                     }
                 }
             }
+        }
         }
     }
 }

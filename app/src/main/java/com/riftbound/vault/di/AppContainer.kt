@@ -60,7 +60,8 @@ class AppContainer(context: Context) {
             http = httpClientHelper,
             exchangeRateProvider = ExchangeRateDataSource(httpClientHelper),
             transactionRunner = { block -> database.withTransaction { block() } },
-            priceHistoryDao = database.priceHistoryDao()
+            priceHistoryDao = database.priceHistoryDao(),
+            favoriteDao = database.favoriteDao()
         )
     }
 }

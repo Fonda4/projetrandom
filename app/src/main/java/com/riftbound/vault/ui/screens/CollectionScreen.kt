@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,10 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,9 +57,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
+import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardWithCollection
@@ -64,12 +69,14 @@ import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.ui.components.BinderFlipPager
 import com.riftbound.vault.ui.components.CardBrowserMode
 import com.riftbound.vault.ui.components.CollectionAnalyticsSection
+import com.riftbound.vault.ui.components.IllustratedEmptyOrSyncState
 import com.riftbound.vault.ui.components.RiftCardGridItem
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.SetCompletionBottomSheet
@@ -79,14 +86,8 @@ import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.components.formatTimestamp
 import com.riftbound.vault.ui.components.friendlyBasisShortLabel
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGlassBorder
-import com.riftbound.vault.ui.theme.HextechGlassSurface
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechSurface
 import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 import com.valentinilk.shimmer.ShimmerBounds
@@ -125,6 +126,8 @@ fun CollectionScreen(
     onBulkAdjustSelected: (Int) -> Unit = {},
     onSetCompletionModeChange: (SetCompletionMode) -> Unit = {},
     onSelectMissingSet: (String) -> Unit = {},
+    hidePrices: Boolean = false,
+    spotlightCard: RiftCard? = null,
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
 ) {
@@ -157,6 +160,7 @@ fun CollectionScreen(
                     BinderFlipPager(
                         cards = cards,
                         showTotalOwnedPrice = true,
+                        hidePrices = hidePrices,
                         onCardClick = onCardClick,
                         onIncrementCard = onIncrementCard,
                         onDecrementCard = onDecrementCard,
@@ -186,8 +190,11 @@ fun CollectionScreen(
 
                     if (summary.uniqueCards > 0 || hasActiveFilters) {
                         item(key = "portfolio_summary", span = { GridItemSpan(maxLineSpan) }, contentType = "summary") {
-                            PortfolioSummaryCard(
+                            CollectionHeroBanner(
                                 summary = summary,
+                                cards = cards,
+                                spotlightCard = spotlightCard,
+                                hidePrices = hidePrices,
                                 analytics = collectionAnalytics,
                                 eurPerUsdRate = eurPerUsdRate,
                                 portfolioSnapshots = portfolioSnapshots,
@@ -205,6 +212,7 @@ fun CollectionScreen(
                             SetCompletionTriggerStrip(
                                 summary = setCompletionSummary,
                                 currency = summary.displayCurrency,
+                                hidePrices = hidePrices,
                                 onOpenTracker = { showCompletionSheet = true }
                             )
                         }
@@ -212,49 +220,66 @@ fun CollectionScreen(
 
                     if (summary.uniqueCards == 0 && !hasActiveFilters) {
                         item(key = "empty_collection", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 48.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_brand_emblem),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(84.dp)
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .border(
-                                                BorderStroke(
-                                                    1.5.dp,
-                                                    Brush.linearGradient(
-                                                        colors = listOf(HextechGoldLight, RunicTeal, FoilPurple)
-                                                    )
-                                                ),
-                                                RoundedCornerShape(22.dp)
+                            if (spotlightCard != null) {
+                                IllustratedEmptyOrSyncState(
+                                    title = "Votre classeur est encore vide",
+                                    subtitle = "Parcourez le catalogue Riftbound et appuyez sur + pour ajouter vos cartes possédées, vos favoris ❤️ et suivre leur cote.",
+                                    spotlightCard = spotlightCard,
+                                    actionLabel = "Ouvrir le catalogue",
+                                    onAction = onGoToCatalog
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 48.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_brand_emblem),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(84.dp)
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .border(
+                                                    BorderStroke(
+                                                        1.5.dp,
+                                                        Brush.linearGradient(
+                                                            colors = listOf(
+                                                                MaterialTheme.colorScheme.primary,
+                                                                MaterialTheme.colorScheme.secondary,
+                                                                MaterialTheme.colorScheme.tertiary
+                                                            )
+                                                        )
+                                                    ),
+                                                    RoundedCornerShape(22.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Text(
+                                            text = "Votre classeur est encore vide",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Parcourez le catalogue Riftbound et appuyez sur + pour ajouter vos cartes possédées et suivre leur cote de revente.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(20.dp))
+                                        Button(
+                                            onClick = onGoToCatalog,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
                                             )
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text(
-                                        text = "Votre classeur est encore vide",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "Parcourez le catalogue Riftbound et appuyez sur + pour ajouter vos cartes possédées et suivre leur cote de revente.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.height(20.dp))
-                                    Button(
-                                        onClick = onGoToCatalog,
-                                        colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
-                                    ) {
-                                        Text("Ouvrir le catalogue")
+                                        ) {
+                                            Text("Ouvrir le catalogue")
+                                        }
                                     }
                                 }
                             }
@@ -311,6 +336,7 @@ fun CollectionScreen(
                                 RiftCardGridItem(
                                     item = item,
                                     showTotalOwnedPrice = true,
+                                    hidePrices = hidePrices,
                                     compact = isCompact,
                                     sharedShimmer = sharedShimmer,
                                     isSelectionMode = isSelectionMode,
@@ -367,9 +393,9 @@ internal fun BulkSelectionActionBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = HextechGlassSurface,
+        color = MaterialTheme.regionChrome.glassSurface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.2.dp, HextechGlassBorder),
+        border = BorderStroke(1.2.dp, MaterialTheme.regionChrome.glassBorder),
         shadowElevation = 10.dp,
         modifier = modifier.fillMaxWidth()
     ) {
@@ -384,7 +410,7 @@ internal fun BulkSelectionActionBar(
                 text = "$selectedCount sélectionnée(s)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = HextechGoldLight
+                color = MaterialTheme.colorScheme.primary
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = onDecrementAll) {
@@ -392,7 +418,10 @@ internal fun BulkSelectionActionBar(
                 }
                 Button(
                     onClick = onIncrementAll,
-                    colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("+1")
                 }
@@ -405,8 +434,11 @@ internal fun BulkSelectionActionBar(
 }
 
 @Composable
-private fun PortfolioSummaryCard(
+private fun CollectionHeroBanner(
     summary: CollectionSummary,
+    cards: List<CardWithCollection>,
+    spotlightCard: RiftCard?,
+    hidePrices: Boolean,
     analytics: CollectionAnalytics,
     eurPerUsdRate: Double,
     portfolioSnapshots: List<PortfolioSnapshotPoint>,
@@ -420,127 +452,230 @@ private fun PortfolioSummaryCard(
     val locale = remember(configuration) {
         ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
     }
-    val cardGradient = remember {
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF1F2242),
-                Color(0xFF132238),
-                HextechSurface
-            )
-        )
+    val favoriteCards = remember(cards) {
+        cards.filter { it.isFavorite }.sortedByDescending { it.favoritedAt ?: 0L }
     }
-    val borderBrush = remember {
-        Brush.horizontalGradient(
-            colors = listOf(
-                HextechGoldLight.copy(alpha = 0.78f),
-                RunicTeal.copy(alpha = 0.65f),
-                FoilPurple.copy(alpha = 0.65f)
-            )
-        )
+    var heroIndex by rememberSaveable { mutableIntStateOf(0) }
+    val featuredCard = remember(favoriteCards, cards, spotlightCard, heroIndex) {
+        if (favoriteCards.isNotEmpty()) {
+            favoriteCards[heroIndex.mod(favoriteCards.size)].card
+        } else {
+            cards.maxByOrNull { it.catalogUnitPrice.unitPriceInDisplayCurrency ?: 0.0 }?.card ?: spotlightCard
+        }
     }
+
+    val chrome = MaterialTheme.regionChrome
+    val borderBrush = Brush.horizontalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+            MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+        )
+    )
+    // Hero banner always uses a dark artwork scrim so text stays WCAG AA in every theme (including Demacia Light)
+    val heroPrimaryText = Color(0xFFF8FAFC)
+    val heroSecondaryText = Color(0xFFD6E0F0)
+    val heroAccent = chrome.navSelectedContent
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1020)),
         border = BorderStroke(1.4.dp, borderBrush),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(cardGradient)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "VALEUR ESTIMÉE (${friendlyBasisShortLabel(summary.valuationBasis).uppercase()})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HextechGoldLight,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val prefix = if (summary.hasConvertedPrices) "~" else ""
-                    Text(
-                        text = "$prefix${summary.displayCurrency.format(summary.estimatedTotalValue)}",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = PositiveGreen
-                    )
-                }
-                IconButton(onClick = onRefreshPrices, enabled = !isRefreshing) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Actualiser les prix",
-                        tint = if (isRefreshing) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f) else HextechGoldLight
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "${formatCardCount(summary.totalCopies)} (${summary.uniqueCards} uniques)",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    if (summary.uniqueCards > 0) {
-                        val illiquidSuffix = if (summary.illiquidCardsCount > 0) {
-                            " • ${summary.illiquidCardsCount} peu liquide(s)"
-                        } else {
-                            ""
-                        }
-                        Text(
-                            text = "${summary.pricedUniqueCards}/${summary.uniqueCards} cotées$illiquidSuffix",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "MàJ prix : ${formatTimestamp(summary.lastPriceSyncAt, locale)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (summary.totalInvestedValue > 0.0 && summary.trackedCopiesCount > 0) {
-                        val delta = summary.trackedProfitLoss
-                        val sign = if (delta >= 0) "+" else ""
-                        val convPrefix = if (summary.trackedHasConvertedPrices) "~" else ""
-                        val roiSuffix = summary.trackedRoiPercent?.let { " (${if (it >= 0) "+" else ""}${it.roundToInt()}%)" }.orEmpty()
-                        Text(
-                            text = "P/L suivi (${summary.trackedCopiesCount}) : $convPrefix$sign${summary.displayCurrency.format(delta)}$roiSuffix",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (delta >= 0) PositiveGreen else MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            }
-
-            if (summary.hasConvertedPrices) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "~ Prix converti depuis USD (1 $ = ${String.format(locale, "%.4f", eurPerUsdRate)} €)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            if (featuredCard?.imageUrl?.isNotBlank() == true) {
+                AsyncImage(
+                    model = featuredCard.imageUrl,
+                    contentDescription = "Illustration vedette : ${featuredCard.name}",
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.42f,
+                    modifier = Modifier.matchParentSize()
                 )
             }
-
-            CollectionAnalyticsSection(
-                analytics = analytics,
-                currency = summary.displayCurrency,
-                eurPerUsdRate = eurPerUsdRate,
-                portfolioSnapshots = portfolioSnapshots,
-                priceMovers = priceMovers,
-                onCardClick = onCardClick
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xB8080D1B),
+                                Color(0xE80A1020)
+                            )
+                        )
+                    )
             )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = favoriteCards.size > 1) {
+                        heroIndex = (heroIndex + 1) % favoriteCards.size
+                    }
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hidePrices) {
+                                "GALERIE DU COLLECTIONNEUR"
+                            } else {
+                                "VALEUR ESTIMÉE (${friendlyBasisShortLabel(summary.valuationBasis).uppercase()})"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = heroAccent,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (hidePrices) {
+                            Text(
+                                text = "${formatCardCount(summary.totalCopies)} • ${summary.uniqueCards} uniques",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = heroPrimaryText
+                            )
+                        } else {
+                            val prefix = if (summary.hasConvertedPrices) "~" else ""
+                            Text(
+                                text = "$prefix${summary.displayCurrency.format(summary.estimatedTotalValue)}",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = PositiveGreen
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (favoriteCards.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0x991E1024),
+                                border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.6f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Favorite,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF43F5E),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${favoriteCards.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = heroPrimaryText
+                                    )
+                                }
+                            }
+                        }
+                        if (!hidePrices) {
+                            IconButton(onClick = onRefreshPrices, enabled = !isRefreshing) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Actualiser les prix",
+                                    tint = if (isRefreshing) heroSecondaryText.copy(alpha = 0.4f) else heroAccent
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (featuredCard != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = buildString {
+                            append(if (favoriteCards.isNotEmpty()) "Coup de cœur : " else "Pièce maîtresse : ")
+                            append(featuredCard.name)
+                            if (favoriteCards.size > 1) append(" (toucher pour changer)")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = heroSecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!hidePrices) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "${formatCardCount(summary.totalCopies)} (${summary.uniqueCards} uniques)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = heroPrimaryText
+                            )
+                            if (summary.uniqueCards > 0) {
+                                val illiquidSuffix = if (summary.illiquidCardsCount > 0) {
+                                    " • ${summary.illiquidCardsCount} peu liquide(s)"
+                                } else {
+                                    ""
+                                }
+                                Text(
+                                    text = "${summary.pricedUniqueCards}/${summary.uniqueCards} cotées$illiquidSuffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = heroSecondaryText
+                                )
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "MàJ prix : ${formatTimestamp(summary.lastPriceSyncAt, locale)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroSecondaryText
+                            )
+                            if (summary.totalInvestedValue > 0.0 && summary.trackedCopiesCount > 0) {
+                                val delta = summary.trackedProfitLoss
+                                val sign = if (delta >= 0) "+" else ""
+                                val convPrefix = if (summary.trackedHasConvertedPrices) "~" else ""
+                                val roiSuffix = summary.trackedRoiPercent?.let { " (${if (it >= 0) "+" else ""}${it.roundToInt()}%)" }.orEmpty()
+                                Text(
+                                    text = "P/L suivi (${summary.trackedCopiesCount}) : $convPrefix$sign${summary.displayCurrency.format(delta)}$roiSuffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (delta >= 0) PositiveGreen else Color(0xFFFF8A80)
+                                )
+                            }
+                        }
+                    }
+
+                    if (summary.hasConvertedPrices) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "~ Prix converti depuis USD (1 $ = ${String.format(locale, "%.4f", eurPerUsdRate)} €)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = heroSecondaryText
+                        )
+                    }
+
+                    CollectionAnalyticsSection(
+                        analytics = analytics,
+                        currency = summary.displayCurrency,
+                        eurPerUsdRate = eurPerUsdRate,
+                        portfolioSnapshots = portfolioSnapshots,
+                        priceMovers = priceMovers,
+                        onCardClick = onCardClick
+                    )
+                }
+            }
         }
     }
 }

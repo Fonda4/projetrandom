@@ -17,6 +17,9 @@ data class CatalogFilterState(
     val minMight: Int? = null,
     val maxMight: Int? = null,
     val selectedKeywords: Set<String> = emptySet(),
+    val selectedRegions: Set<String> = emptySet(),
+    val selectedChampion: String? = null,
+    val onlyFavorites: Boolean = false,
     val onlyFoilOrSpecial: Boolean = false,
     val onlyPriced: Boolean = false,
     val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
@@ -24,6 +27,12 @@ data class CatalogFilterState(
 ) {
     fun toggleSet(setId: String): CatalogFilterState =
         copy(selectedSetIds = selectedSetIds.toggleCaseInsensitive(setId))
+
+    fun toggleRegion(regionKey: String): CatalogFilterState =
+        copy(selectedRegions = selectedRegions.toggleCaseInsensitive(regionKey))
+
+    fun withChampion(champion: String?): CatalogFilterState =
+        copy(selectedChampion = champion?.takeIf { it.isNotBlank() })
 
     fun toggleDomain(domain: String): CatalogFilterState =
         copy(selectedDomains = selectedDomains.toggleCaseInsensitive(domain))
@@ -73,6 +82,9 @@ data class CatalogFilterState(
         minMight = null,
         maxMight = null,
         selectedKeywords = emptySet(),
+        selectedRegions = emptySet(),
+        selectedChampion = null,
+        onlyFavorites = false,
         onlyFoilOrSpecial = false,
         onlyPriced = false,
         ownershipFilter = OwnershipFilter.ALL
@@ -131,6 +143,8 @@ object CardFilterEngine {
         val rarityLookup = filter.selectedRarities.toLowerRootSet()
         val typeLookup = filter.selectedCardTypes.toLowerRootSet()
         val keywordLookup = filter.selectedKeywords.toLowerRootSet()
+        val regionLookup = filter.selectedRegions.toLowerRootSet()
+        val championQuery = filter.selectedChampion?.trim()?.takeIf { it.isNotEmpty() }
         val hasMightFilter = filter.minMight != null || filter.maxMight != null
 
         val filtered = source.filter { item ->
@@ -200,6 +214,22 @@ object CardFilterEngine {
                 price != null && price > 0.0
             }
 
+            val matchesRegion = regionLookup.isEmpty() || run {
+                val resolved = card.resolvedRegion?.lowercase(Locale.ROOT)
+                (resolved != null && resolved in regionLookup) ||
+                    card.tags.any { tag ->
+                        val tl = tag.lowercase(Locale.ROOT)
+                        regionLookup.any { reg -> tl == reg || tl.contains(reg) }
+                    }
+            }
+
+            val matchesChampion = championQuery == null ||
+                card.tags.any { it.equals(championQuery, ignoreCase = true) } ||
+                card.name.contains(championQuery, ignoreCase = true) ||
+                card.cleanName.contains(championQuery, ignoreCase = true)
+
+            val matchesFavorites = !filter.onlyFavorites || item.isFavorite
+
             val matchesOwnership = when (filter.ownershipFilter) {
                 OwnershipFilter.ALL -> true
                 OwnershipFilter.OWNED -> item.totalQuantity > 0
@@ -216,6 +246,9 @@ object CardFilterEngine {
                 matchesPower &&
                 matchesMight &&
                 matchesKeywords &&
+                matchesRegion &&
+                matchesChampion &&
+                matchesFavorites &&
                 matchesSpecial &&
                 matchesPriced &&
                 matchesOwnership
@@ -414,8 +447,186 @@ object CardFilterEngine {
             filter.selectedEnergies.size +
             filter.selectedPowers.size +
             filter.selectedKeywords.size +
+            filter.selectedRegions.size +
+            (if (!filter.selectedChampion.isNullOrBlank()) 1 else 0) +
+            (if (filter.onlyFavorites) 1 else 0) +
             (if (filter.minMight != null || filter.maxMight != null) 1 else 0) +
             (if (filter.onlyFoilOrSpecial) 1 else 0) +
             (if (filter.onlyPriced) 1 else 0) +
             (if (filter.ownershipFilter != OwnershipFilter.ALL) 1 else 0)
+
+    fun computeRelatedCards(
+        target: CardWithCollection,
+        allCards: List<CardWithCollection>,
+        maxRelatedPerGroup: Int = 12
+    ): RelatedCardsBundle {
+        val card = target.card
+        val variants = allCards
+            .filter { it.card.id != card.id && it.card.baseCardName == card.baseCardName }
+            .sortedWith(
+                compareByDescending<CardWithCollection> { it.card.isSignature }
+                    .thenByDescending { it.card.isOvernumbered }
+                    .thenByDescending { it.card.isAlternateArt }
+                    .thenBy { it.card.setId }
+                    .thenBy { it.card.collectorNumber }
+            )
+
+        val variantIds = variants.mapTo(HashSet()) { it.card.id }
+        val championToken = extractChampionToken(card)
+        val sameChampion = if (championToken == null) {
+            emptyList()
+        } else {
+            allCards
+                .filter {
+                    it.card.id != card.id &&
+                        it.card.id !in variantIds &&
+                        (it.card.tags.any { t -> t.equals(championToken, ignoreCase = true) } ||
+                            it.card.name.startsWith("$championToken ", ignoreCase = true) ||
+                            it.card.name.equals(championToken, ignoreCase = true))
+                }
+                .take(maxRelatedPerGroup)
+        }
+
+        val targetRegion = card.resolvedRegion
+        val sameRegion = if (targetRegion == null) {
+            emptyList()
+        } else {
+            allCards
+                .filter {
+                    it.card.id != card.id &&
+                        it.card.id !in variantIds &&
+                        it.card.resolvedRegion.equals(targetRegion, ignoreCase = true)
+                }
+                .sortedWith(
+                    compareByDescending<CardWithCollection> {
+                        it.card.normalizedCardType == "Legend" || it.card.normalizedCardType == "Champion"
+                    }.thenBy { it.card.name }
+                )
+                .take(maxRelatedPerGroup)
+        }
+
+        val targetArtist = card.artist?.trim()?.takeIf { it.isNotBlank() }
+        val sameArtist = if (targetArtist == null) {
+            emptyList()
+        } else {
+            allCards
+                .filter {
+                    it.card.id != card.id &&
+                        it.card.id !in variantIds &&
+                        it.card.artist.equals(targetArtist, ignoreCase = true)
+                }
+                .take(maxRelatedPerGroup)
+        }
+
+        return RelatedCardsBundle(
+            variants = variants,
+            sameChampion = sameChampion,
+            sameRegion = sameRegion,
+            sameArtist = sameArtist
+        )
+    }
+
+    fun computeRegionShowcases(allCards: List<CardWithCollection>): List<RegionShowcaseItem> {
+        if (allCards.isEmpty()) return emptyList()
+        val byRegion = HashMap<String, MutableList<RiftCard>>()
+        for (item in allCards) {
+            val region = item.card.resolvedRegion ?: continue
+            byRegion.getOrPut(region.lowercase(Locale.ROOT)) { ArrayList() }.add(item.card)
+        }
+        return RuneterraRegionCatalog.allRegions.mapNotNull { info ->
+            val cards = byRegion[info.key.lowercase(Locale.ROOT)].orEmpty()
+            if (cards.isEmpty()) {
+                null
+            } else {
+                val rep = cards
+                    .filter { it.imageUrl.isNotBlank() }
+                    .maxWithOrNull(
+                        compareBy<RiftCard>(
+                            { it.normalizedCardType == "Champion" || it.normalizedCardType == "Legend" },
+                            { it.isAlternateArt || it.isOvernumbered },
+                            { !it.isLandscape }
+                        )
+                    )
+                RegionShowcaseItem(region = info, cardCount = cards.size, representativeCard = rep)
+            }
+        }
+    }
+
+    fun computeChampionShowcases(
+        allCards: List<CardWithCollection>,
+        limit: Int = 40
+    ): List<ChampionShowcaseItem> {
+        if (allCards.isEmpty()) return emptyList()
+        val championNames = LinkedHashSet<String>()
+        for (item in allCards) {
+            val c = item.card
+            if (c.normalizedCardType == "Champion" || c.normalizedCardType == "Legend") {
+                val token = extractChampionToken(c) ?: continue
+                championNames.add(token)
+            }
+        }
+        if (championNames.isEmpty()) return emptyList()
+
+        return championNames.mapNotNull { champ ->
+            val matching = allCards.filter { item ->
+                val c = item.card
+                c.tags.any { it.equals(champ, ignoreCase = true) } ||
+                    c.name.startsWith("$champ -", ignoreCase = true) ||
+                    c.name.startsWith("$champ,", ignoreCase = true) ||
+                    c.name.equals(champ, ignoreCase = true)
+            }
+            val rep = matching
+                .map { it.card }
+                .filter { it.imageUrl.isNotBlank() }
+                .maxWithOrNull(
+                    compareBy<RiftCard>(
+                        { it.normalizedCardType == "Champion" || it.normalizedCardType == "Legend" },
+                        { !it.isAlternateArt && !it.isSignature },
+                        { it.isOvernumbered }
+                    )
+                ) ?: return@mapNotNull null
+            ChampionShowcaseItem(name = champ, cardCount = matching.size, representativeCard = rep)
+        }
+            .sortedWith(compareByDescending<ChampionShowcaseItem> { it.cardCount }.thenBy { it.name })
+            .take(limit)
+    }
+
+    fun pickDeckCoverCard(entries: List<DeckCardEntry>): RiftCard? {
+        if (entries.isEmpty()) return null
+        return entries
+            .map { it.item.card }
+            .firstOrNull { it.normalizedCardType == "Legend" && it.imageUrl.isNotBlank() }
+            ?: entries.map { it.item.card }
+                .firstOrNull { it.normalizedCardType == "Champion" && it.imageUrl.isNotBlank() }
+            ?: entries.map { it.item.card }
+                .firstOrNull { it.imageUrl.isNotBlank() }
+    }
+
+    fun computeDeckDominantRegion(entries: List<DeckCardEntry>): String? {
+        if (entries.isEmpty()) return null
+        val counts = HashMap<String, Int>()
+        for (entry in entries) {
+            val region = entry.item.card.resolvedRegion ?: continue
+            counts[region] = (counts[region] ?: 0) + entry.quantity.coerceAtLeast(1)
+        }
+        return counts.maxByOrNull { it.value }?.key
+    }
+
+    private fun extractChampionToken(card: RiftCard): String? {
+        val candidateFromName = card.name
+            .substringBefore(" - ")
+            .substringBefore(",")
+            .substringBefore("(")
+            .trim()
+        val matchedTag = card.tags.firstOrNull { tag ->
+            tag.equals(candidateFromName, ignoreCase = true)
+        }
+        if (matchedTag != null) return matchedTag
+        if ((card.normalizedCardType == "Champion" || card.normalizedCardType == "Legend") &&
+            candidateFromName.length in 2..28
+        ) {
+            return candidateFromName
+        }
+        return null
+    }
 }

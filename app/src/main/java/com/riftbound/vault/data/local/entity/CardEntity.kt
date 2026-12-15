@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "cards",
     indices = [
         Index(value = ["tcgplayerId"]),
-        Index(value = ["setId", "collectorNumber", "name"])
+        Index(value = ["setId", "collectorNumber", "name"]),
+        Index(value = ["primaryRegion"])
     ]
 )
 data class CardEntity(
@@ -36,5 +37,6 @@ data class CardEntity(
     val isAlternateArt: Boolean,
     val isOvernumbered: Boolean,
     val isSignature: Boolean,
-    val updatedOn: String?
+    val updatedOn: String?,
+    val primaryRegion: String? = null
 )

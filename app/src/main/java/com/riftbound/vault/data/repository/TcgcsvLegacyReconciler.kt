@@ -3,9 +3,11 @@ package com.riftbound.vault.data.repository
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
+import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.toDomain
 
 /**
@@ -17,7 +19,8 @@ internal class TcgcsvLegacyReconciler(
     private val catalogDao: CatalogDao,
     private val collectionDao: CollectionDao,
     private val priceDao: PriceDao,
-    private val deckDao: DeckDao
+    private val deckDao: DeckDao,
+    private val favoriteDao: FavoriteDao? = null
 ) {
     suspend fun reconcile(
         incomingSets: List<CardSetEntity>,
@@ -82,6 +85,20 @@ internal class TcgcsvLegacyReconciler(
                 }
                 deckDao.insertDeckCardsIgnore(migratedLinks)
                 deckDao.deleteLinksForCard(legacy.id)
+            }
+
+            val legacyFav = favoriteDao?.getFavorite(legacy.id)
+            if (legacyFav != null) {
+                favoriteDao.upsertFavorite(
+                    FavoriteCardEntity(
+                        cardId = replacement.id,
+                        favoritedAt = maxOf(
+                            legacyFav.favoritedAt,
+                            favoriteDao.getFavorite(replacement.id)?.favoritedAt ?: 0L
+                        )
+                    )
+                )
+                favoriteDao.deleteFavorite(legacy.id)
             }
 
             val legacyPrices = priceDao.getPricesForCard(legacy.id)

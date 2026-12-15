@@ -24,8 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.riftbound.vault.R
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
 
 enum class CardBrowserMode {
     GRID_DETAILED,
@@ -105,9 +103,9 @@ private fun ModeToggleIconButton(
     onClick: () -> Unit
 ) {
     Surface(
-        color = if (selected) HextechGold.copy(alpha = 0.22f) else Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         shape = RoundedCornerShape(9.dp),
-        border = if (selected) BorderStroke(1.dp, HextechGoldLight.copy(alpha = 0.6f)) else null
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)) else null
     ) {
         IconButton(
             onClick = onClick,
@@ -119,7 +117,7 @@ private fun ModeToggleIconButton(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = label,
-                tint = if (selected) HextechGoldLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }

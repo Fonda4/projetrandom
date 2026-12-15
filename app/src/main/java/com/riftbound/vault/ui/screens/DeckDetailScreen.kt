@@ -68,8 +68,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -79,6 +82,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardWithCollection
@@ -89,24 +93,20 @@ import com.riftbound.vault.domain.model.DeckWithStats
 import com.riftbound.vault.domain.model.DeckZone
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.ui.components.BinderFlipPager
 import com.riftbound.vault.ui.components.CardArtworkImage
 import com.riftbound.vault.ui.components.CardBrowserMode
 import com.riftbound.vault.ui.components.DeckAnalyticsCard
+import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.RiftCardGridItem
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.components.formatValuation
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGlassSurface
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechNavy
 import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
@@ -182,7 +182,7 @@ fun DeckDetailScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_bar_chart),
                                 contentDescription = "Simulateur main de départ",
-                                tint = RunicTeal
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                         }
                     }
@@ -198,7 +198,7 @@ fun DeckDetailScreen(
                                     if (isCarouselMode) R.drawable.ic_catalog_grid else R.drawable.ic_view_carousel
                                 ),
                                 contentDescription = if (isCarouselMode) "Afficher en liste" else "Afficher en vitrine 3D",
-                                tint = if (isCarouselMode) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                                tint = if (isCarouselMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -229,9 +229,9 @@ fun DeckDetailScreen(
                 modifier = Modifier
                     .hazeBlur(
                         input = HazeInput.Sources(detailHazeState),
-                        style = HazeMaterials.thin(containerColor = HextechNavy)
+                        style = HazeMaterials.thin(containerColor = MaterialTheme.regionChrome.headerGradientTop)
                     )
-                    .background(HextechGlassSurface.copy(alpha = 0.65f))
+                    .background(MaterialTheme.regionChrome.glassSurface.copy(alpha = 0.72f))
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -239,7 +239,7 @@ fun DeckDetailScreen(
             if (deckStats != null && !deckStats.deck.isGeneral) {
                 FloatingActionButton(
                     onClick = { showAddCardSheet = true },
-                    containerColor = HextechGold,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Ajouter une carte au deck")
@@ -255,7 +255,7 @@ fun DeckDetailScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = HextechGold)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
             return@Scaffold
         }
@@ -502,7 +502,7 @@ fun DeckDetailScreen(
                                     text = "${zone.label.uppercase()} ($zoneCopies)",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = HextechGoldLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.semantics { heading() }
                                 )
                             }
@@ -682,7 +682,7 @@ fun DeckDetailScreen(
                                     Text(
                                         text = "${alt.card.displayNumber} • Possédée x${alt.totalQuantity}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Text(
@@ -732,18 +732,94 @@ private fun DeckHeaderCard(
     modifier: Modifier = Modifier
 ) {
     val prefix = if (deckStats.hasConvertedPrices) "~" else ""
+    val regionInfo = remember(deckStats.dominantRegion) {
+        deckStats.dominantRegion?.let { RuneterraRegionCatalog.findByKey(it) }
+    }
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             1.dp,
-            if (isGeneral) RunicTeal.copy(alpha = 0.55f) else HextechGold.copy(alpha = 0.55f)
+            if (isGeneral) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
         ),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (!isGeneral && (deckStats.coverCard != null || regionInfo != null)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .background(Color(0xFF0A1020))
+                ) {
+                    val coverUrl = deckStats.coverCard?.imageUrl
+                    if (!coverUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = coverUrl,
+                            contentDescription = "Illustration leader : ${deckStats.coverCard.name}",
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.55f,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xD9080D1B), Color(0x66080D1B))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = deckStats.coverCard?.name?.let { "Leader : $it" } ?: "Identité régionale",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFF8FAFC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (regionInfo != null) {
+                            Surface(
+                                color = Color(0xCC0D162C),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    RegionCrestBadge(
+                                        crestUrl = regionInfo.crestUrl,
+                                        tint = Color(0xFFF8FAFC),
+                                        size = 14.dp
+                                    )
+                                    Text(
+                                        text = regionInfo.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFF8FAFC)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -757,7 +833,7 @@ private fun DeckHeaderCard(
                             "DECK ${deckStats.deck.deckFormat.shortLabel.uppercase()}"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isGeneral) RunicTeal else FoilPurple
+                        color = if (isGeneral) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -797,7 +873,7 @@ private fun DeckHeaderCard(
                     )
                     if (onExportMissingList != null) {
                         TextButton(onClick = onExportMissingList) {
-                            Text("Liste d'achats", style = MaterialTheme.typography.labelSmall, color = HextechGoldLight)
+                            Text("Liste d'achats", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -817,6 +893,7 @@ private fun DeckHeaderCard(
                         label = { Text("Mes cartes possédées") }
                     )
                 }
+            }
             }
         }
     }
@@ -889,13 +966,13 @@ private fun SpecializedDeckCardRow(
                                 "Stock ${item.totalQuantity}/${entry.quantity} (manque $missingInStock)"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (missingInStock == 0) PositiveGreen else HextechGoldLight
+                            color = if (missingInStock == 0) PositiveGreen else MaterialTheme.colorScheme.primary
                         )
                         if (sharedOtherDecksCount > 0) {
                             Text(
                                 text = "• Dans $sharedOtherDecksCount autre(s) deck(s)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = FoilPurple
+                                color = MaterialTheme.colorScheme.tertiary
                             )
                         }
                     }
@@ -929,7 +1006,7 @@ private fun SpecializedDeckCardRow(
                                 Text(
                                     text = "Zone : ${entry.zone.label}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = RunicTeal,
+                                    color = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
@@ -958,7 +1035,7 @@ private fun SpecializedDeckCardRow(
                                 Text(
                                     text = "Variante",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = HextechGoldLight,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
@@ -987,7 +1064,7 @@ private fun SpecializedDeckCardRow(
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Augmenter quantité dans le deck",
-                                    tint = HextechGold,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

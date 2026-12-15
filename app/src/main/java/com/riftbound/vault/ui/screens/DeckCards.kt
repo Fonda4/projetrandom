@@ -44,28 +44,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.DeckAnalyticsCalculator
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.ui.components.CardArtworkImage
+import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DomainPillBadge
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.regionChrome
 import kotlin.math.roundToInt
 
 @Composable
@@ -74,8 +76,27 @@ internal fun GeneralDeckCard(
     onClick: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    val bgBrush = remember { ArcaneDomainPalette.deckCardBackgroundBrush(emptyList(), isGeneral = true) }
-    val borderBrush = remember { ArcaneDomainPalette.deckCardBorderBrush(emptyList(), isGeneral = true) }
+    val surface = MaterialTheme.colorScheme.surface
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val secondary = MaterialTheme.colorScheme.secondary
+    val primary = MaterialTheme.colorScheme.primary
+    val bgBrush = remember(surface, surfaceVariant) {
+        ArcaneDomainPalette.deckCardBackgroundBrush(
+            dominantDomains = emptyList(),
+            isGeneral = true,
+            surfaceFallback = surface,
+            generalTop = surfaceVariant,
+            generalMid = surface
+        )
+    }
+    val borderBrush = remember(primary, secondary) {
+        ArcaneDomainPalette.deckCardBorderBrush(
+            dominantDomains = emptyList(),
+            isGeneral = true,
+            primaryFallback = primary,
+            secondaryFallback = secondary
+        )
+    }
     val completion = if (stats.totalCardsCount > 0) {
         (stats.ownedUniqueCount.toFloat() / stats.totalCardsCount.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -101,16 +122,16 @@ internal fun GeneralDeckCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = RunicTeal.copy(alpha = 0.2f),
+                    color = secondary.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, RunicTeal.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, secondary.copy(alpha = 0.55f)),
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             painter = painterResource(R.drawable.ic_all_inclusive),
                             contentDescription = null,
-                            tint = RunicTeal
+                            tint = secondary
                         )
                     }
                 }
@@ -130,14 +151,14 @@ internal fun GeneralDeckCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = RunicTeal
+                    tint = secondary
                 )
             }
             if (stats.totalCardsCount > 0) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(
                     progress = { completion },
-                    color = RunicTeal,
+                    color = secondary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -165,11 +186,18 @@ internal fun SpecializedDeckCard(
     val primaryStyle = remember(dominantDomains) {
         ArcaneDomainPalette.forDomains(dominantDomains)
     }
-    val bgBrush = remember(dominantDomains) {
-        ArcaneDomainPalette.deckCardBackgroundBrush(dominantDomains, isGeneral = false)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val borderBrush = remember(dominantDomains, primaryColor, secondaryColor) {
+        ArcaneDomainPalette.deckCardBorderBrush(
+            dominantDomains = dominantDomains,
+            isGeneral = false,
+            primaryFallback = primaryColor,
+            secondaryFallback = secondaryColor
+        )
     }
-    val borderBrush = remember(dominantDomains) {
-        ArcaneDomainPalette.deckCardBorderBrush(dominantDomains, isGeneral = false)
+    val regionInfo = remember(stats.dominantRegion) {
+        stats.dominantRegion?.let { RuneterraRegionCatalog.findByKey(it) }
     }
     val previewCards = remember(stats.cards) {
         stats.cards
@@ -191,18 +219,90 @@ internal fun SpecializedDeckCard(
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.4.dp, borderBrush),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(bgBrush)
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
     ) {
-        Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Illustrated Cover Banner (Legend / Champion) + Dominant Region Badge
+            if (stats.coverCard != null || regionInfo != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .background(Color(0xFF0A1020))
+                ) {
+                    val coverUrl = stats.coverCard?.imageUrl
+                    if (!coverUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = coverUrl,
+                            contentDescription = "Couverture du deck : ${stats.coverCard.name}",
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.55f,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xCC080D1B), Color(0x66080D1B))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stats.coverCard?.name?.let { "Leader : $it" } ?: "Identité régionale",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFF8FAFC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (regionInfo != null) {
+                            Surface(
+                                color = Color(0xCC0D162C),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    RegionCrestBadge(
+                                        crestUrl = regionInfo.crestUrl,
+                                        tint = Color(0xFFF8FAFC),
+                                        size = 13.dp
+                                    )
+                                    Text(
+                                        text = regionInfo.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFF8FAFC)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -226,16 +326,20 @@ internal fun SpecializedDeckCard(
                         )
                         Surface(
                             color = if (stats.deck.deckFormat == DeckFormat.CONSTRUCTED) {
-                                Color(0xFF103837)
+                                MaterialTheme.colorScheme.secondaryContainer
                             } else {
-                                Color(0xFF28124D)
+                                MaterialTheme.colorScheme.tertiaryContainer
                             },
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = stats.deck.deckFormat.shortLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (stats.deck.deckFormat == DeckFormat.CONSTRUCTED) RunicTeal else FoilPurple,
+                                color = if (stats.deck.deckFormat == DeckFormat.CONSTRUCTED) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
@@ -314,7 +418,7 @@ internal fun SpecializedDeckCard(
                 Text(
                     text = "Reste à acquérir : $prefix${stats.displayCurrency.format(stats.missingEstimatedCost)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = HextechGoldLight
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -323,9 +427,10 @@ internal fun SpecializedDeckCard(
                 Text(
                     text = "Strict : 1 seul exemplaire par nom de carte (tous arts confondus)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = FoilPurple
+                    color = MaterialTheme.colorScheme.tertiary
                 )
             }
+        }
         }
     }
 }
@@ -405,8 +510,8 @@ internal fun DeckEditorDialog(
                             onClick = { deckFormat = fmt },
                             label = { Text(fmt.shortLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF332709),
-                                selectedLabelColor = HextechGoldLight
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -446,7 +551,10 @@ internal fun DeckEditorDialog(
             Button(
                 enabled = name.isNotBlank(),
                 onClick = { onConfirm(name, description, uniqueByName, deckFormat) },
-                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Text("Enregistrer")
             }

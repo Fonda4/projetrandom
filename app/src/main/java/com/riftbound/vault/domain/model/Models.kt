@@ -37,8 +37,11 @@ data class RiftCard(
     val isAlternateArt: Boolean,
     val isOvernumbered: Boolean,
     val isSignature: Boolean,
-    val updatedOn: String?
+    val updatedOn: String?,
+    val primaryRegion: String? = null
 ) {
+    val resolvedRegion: String?
+        get() = primaryRegion ?: RuneterraRegionCatalog.detectPrimaryRegion(tags)
     val displayNumber: String = "$setId-${collectorNumber.toString().padStart(3, '0')}"
 
     val isLandscape: Boolean
@@ -150,7 +153,9 @@ data class CardWithCollection(
     val prices: List<ResalePrice>,
     val displayCurrency: CurrencyPreference,
     val eurPerUsdRate: Double,
-    val valuationBasis: ValuationBasis = ValuationBasis.MARKET
+    val valuationBasis: ValuationBasis = ValuationBasis.MARKET,
+    val isFavorite: Boolean = false,
+    val favoritedAt: Long? = null
 ) {
     val totalQuantity: Int = ownedCopies.sumOf { it.quantity }
 
@@ -277,7 +282,9 @@ data class DeckWithStats(
     val entries: List<DeckCardEntry> = emptyList(),
     val ownedNeededUnits: Int = ownedUniqueCount,
     val sharedAcrossOtherDecksCount: Map<String, Int> = emptyMap(),
-    val analytics: DeckAnalytics? = null
+    val analytics: DeckAnalytics? = null,
+    val coverCard: RiftCard? = null,
+    val dominantRegion: String? = null
 )
 
 data class DeckMembershipForCard(
@@ -321,4 +328,23 @@ data class PriceMoverEntry(
     val currentPriceDisplay: Double,
     val deltaDisplay: Double,
     val deltaPercent: Double
+)
+
+data class RegionShowcaseItem(
+    val region: RuneterraRegionInfo,
+    val cardCount: Int,
+    val representativeCard: RiftCard?
+)
+
+data class ChampionShowcaseItem(
+    val name: String,
+    val cardCount: Int,
+    val representativeCard: RiftCard
+)
+
+data class RelatedCardsBundle(
+    val variants: List<CardWithCollection> = emptyList(),
+    val sameChampion: List<CardWithCollection> = emptyList(),
+    val sameRegion: List<CardWithCollection> = emptyList(),
+    val sameArtist: List<CardWithCollection> = emptyList()
 )

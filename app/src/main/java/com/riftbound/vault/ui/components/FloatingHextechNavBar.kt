@@ -51,14 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.riftbound.vault.ui.theme.HextechGlassBorder
-import com.riftbound.vault.ui.theme.HextechGlassHighlight
-import com.riftbound.vault.ui.theme.HextechGlassSurface
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechNavy
-import com.riftbound.vault.ui.theme.NavUnselectedTint
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.regionChrome
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -81,12 +74,13 @@ fun FloatingHextechNavBar(
     val haptics = LocalHapticFeedback.current
     val selectedIndex = tabs.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val pillShape = RoundedCornerShape(28.dp)
-    val borderBrush = remember {
+    val chrome = MaterialTheme.regionChrome
+    val borderBrush = remember(chrome.glassBorder, chrome.glassHighlight) {
         Brush.horizontalGradient(
             colors = listOf(
-                HextechGlassBorder,
-                HextechGlassHighlight,
-                HextechGlassBorder
+                chrome.glassBorder,
+                chrome.glassHighlight,
+                chrome.glassBorder
             )
         )
     }
@@ -108,9 +102,9 @@ fun FloatingHextechNavBar(
                 .clip(pillShape)
                 .hazeBlur(
                     input = HazeInput.Sources(hazeState),
-                    style = HazeMaterials.thin(containerColor = HextechNavy)
+                    style = HazeMaterials.thin(containerColor = MaterialTheme.colorScheme.background)
                 )
-                .background(HextechGlassSurface)
+                .background(chrome.glassSurface)
                 .border(BorderStroke(1.2.dp, borderBrush), pillShape)
         ) {
             BoxWithConstraints(
@@ -136,20 +130,13 @@ fun FloatingHextechNavBar(
                         .fillMaxHeight()
                         .padding(2.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    HextechGold.copy(alpha = 0.28f),
-                                    RunicTeal.copy(alpha = 0.22f)
-                                )
-                            )
-                        )
+                        .background(chrome.navSelectedContainer)
                         .border(
                             width = 1.dp,
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    HextechGoldLight.copy(alpha = 0.55f),
-                                    RunicTeal.copy(alpha = 0.45f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
                                 )
                             ),
                             shape = RoundedCornerShape(22.dp)
@@ -163,7 +150,7 @@ fun FloatingHextechNavBar(
                     tabs.forEach { tab ->
                         val isSelected = tab.route == selectedRoute
                         val tint by animateColorAsState(
-                            targetValue = if (isSelected) HextechGoldLight else NavUnselectedTint,
+                            targetValue = if (isSelected) chrome.navSelectedContent else chrome.navUnselectedContent,
                             label = "nav_tab_tint_${tab.route}"
                         )
                         val interactionSource = remember { MutableInteractionSource() }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.riftbound.vault.data.local.UserPreferences
 import com.riftbound.vault.data.repository.CollectionRepository
 import com.riftbound.vault.domain.model.CardCondition
+import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
@@ -15,18 +16,22 @@ import com.riftbound.vault.domain.model.DeckMembershipForCard
 import com.riftbound.vault.domain.model.DeckZone
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.domain.model.PriceHistoryPoint
+import com.riftbound.vault.domain.model.RelatedCardsBundle
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.WatchlistAlert
 import com.riftbound.vault.domain.model.WatchlistDirection
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,6 +56,28 @@ class CardDetailViewModel(
 
     val watchlistAlerts: StateFlow<List<WatchlistAlert>> = repository.observeWatchlistForCard(cardId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val relatedCards: StateFlow<RelatedCardsBundle> = combine(
+        cardDetail,
+        repository.observeAllCardsWithCollection()
+    ) { detail, all ->
+        if (detail == null) {
+            RelatedCardsBundle()
+        } else {
+            CardFilterEngine.computeRelatedCards(detail, all)
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RelatedCardsBundle())
+
+    fun toggleFavorite() {
+        viewModelScope.launch {
+            val isNowFav = repository.toggleFavorite(cardId)
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(if (isNowFav) "Ajoutée aux favoris ❤️." else "Retirée des favoris.")
+            )
+        }
+    }
 
     val specializedDecks: StateFlow<List<DeckMembershipForCard>> = cardDetail
         .map { it?.card?.baseCardName }

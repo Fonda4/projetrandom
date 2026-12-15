@@ -68,16 +68,15 @@ import com.riftbound.vault.ui.components.FloatingHextechNavBar
 import com.riftbound.vault.ui.components.FloatingNavTab
 import com.riftbound.vault.ui.components.LocalAnimatedVisibilityScope
 import com.riftbound.vault.ui.components.LocalSharedTransitionScope
+import com.riftbound.vault.ui.components.RegionCrestBadge
+import com.riftbound.vault.ui.components.RegionMotifBackground
 import com.riftbound.vault.ui.screens.CardDetailScreen
 import com.riftbound.vault.ui.screens.CatalogScreen
 import com.riftbound.vault.ui.screens.CollectionScreen
 import com.riftbound.vault.ui.screens.DeckDetailScreen
 import com.riftbound.vault.ui.screens.DecksScreen
 import com.riftbound.vault.ui.screens.SettingsScreen
-import com.riftbound.vault.ui.theme.HextechGlassSurface
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechNavy
-import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CardDetailViewModel
 import com.riftbound.vault.ui.viewmodel.DecksViewModel
 import com.riftbound.vault.ui.viewmodel.MainViewModel
@@ -182,36 +181,56 @@ fun RiftboundVaultApp(container: AppContainer) {
         Scaffold(
             topBar = {
                 if (currentTab != null) {
-                    TopAppBar(
-                        title = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                BrandLogoBadge(size = 32.dp)
-                                Text(
-                                    text = when (currentTab) {
-                                        TopLevelTab.COLLECTION -> "Riftbound Vault"
-                                        TopLevelTab.DECKS -> "Mes Decks"
-                                        TopLevelTab.CATALOG -> "Catalogue Riftbound"
-                                        TopLevelTab.SETTINGS -> "Paramètres"
-                                    },
-                                    fontWeight = FontWeight.Bold,
-                                    color = HextechGoldLight
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent
-                        ),
+                    val rootPrefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+                    val activeTheme = rootPrefs.regionTheme
+                    val chrome = MaterialTheme.regionChrome
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .hazeBlur(
                                 input = HazeInput.Sources(chromeHazeState),
-                                style = HazeMaterials.thin(containerColor = HextechNavy)
+                                style = HazeMaterials.thin(containerColor = chrome.headerGradientTop)
                             )
-                            .background(HextechGlassSurface.copy(alpha = 0.72f))
-                    )
+                            .background(chrome.glassSurface.copy(alpha = 0.72f))
+                    ) {
+                        RegionMotifBackground(
+                            motifKind = chrome.motifKind,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        TopAppBar(
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    BrandLogoBadge(size = 32.dp)
+                                    Text(
+                                        text = when (currentTab) {
+                                            TopLevelTab.COLLECTION -> "Riftbound Vault"
+                                            TopLevelTab.DECKS -> "Mes Decks"
+                                            TopLevelTab.CATALOG -> "Catalogue Riftbound"
+                                            TopLevelTab.SETTINGS -> "Paramètres"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            actions = {
+                                RegionCrestBadge(
+                                    crestUrl = activeTheme.crestUrl,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                                    size = 24.dp,
+                                    contentDescription = "Emblème ${activeTheme.displayName}",
+                                    modifier = Modifier.padding(end = 14.dp)
+                                )
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent
+                            )
+                        )
+                    }
                 }
             },
             snackbarHost = {
@@ -262,6 +281,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val priceMovers by mainViewModel.priceMovers.collectAsStateWithLifecycle()
                                     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
                                     val selectedIds by mainViewModel.selectedCardIds.collectAsStateWithLifecycle()
+                                    val spotlightCard by mainViewModel.spotlightCard.collectAsStateWithLifecycle()
 
                                     CollectionScreen(
                                         summary = summary,
@@ -279,6 +299,8 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         priceMovers = priceMovers,
                                         isOnline = isOnline,
                                         selectedCardIds = selectedIds,
+                                        hidePrices = prefs.hideCollectionPrices,
+                                        spotlightCard = spotlightCard,
                                         onToggleSelectCard = mainViewModel::toggleCardSelection,
                                         onClearSelection = mainViewModel::clearSelection,
                                         onBulkAdjustSelected = { delta -> mainViewModel.bulkAdjustSelected(delta) },
@@ -333,6 +355,9 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val setCompletion by mainViewModel.setCompletionSummary.collectAsStateWithLifecycle()
                                     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
                                     val selectedIds by mainViewModel.selectedCardIds.collectAsStateWithLifecycle()
+                                    val regionShowcases by mainViewModel.regionShowcases.collectAsStateWithLifecycle()
+                                    val championShowcases by mainViewModel.championShowcases.collectAsStateWithLifecycle()
+                                    val spotlightCard by mainViewModel.spotlightCard.collectAsStateWithLifecycle()
 
                                     CatalogScreen(
                                         cards = catalogCards,
@@ -346,6 +371,9 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         setCompletionSummary = setCompletion,
                                         isOnline = isOnline,
                                         selectedCardIds = selectedIds,
+                                        regionShowcases = regionShowcases,
+                                        championShowcases = championShowcases,
+                                        spotlightCard = spotlightCard,
                                         onToggleSelectCard = mainViewModel::toggleCardSelection,
                                         onClearSelection = mainViewModel::clearSelection,
                                         onBulkAdjustSelected = { delta -> mainViewModel.bulkAdjustSelected(delta) },
@@ -369,11 +397,15 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
                                     val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
                                     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
+                                    val regionArtworks by mainViewModel.regionRepresentativeArtworks.collectAsStateWithLifecycle()
 
                                     SettingsScreen(
                                         preferences = prefs,
                                         syncState = syncState,
                                         isOnline = isOnline,
+                                        regionRepresentativeArtworks = regionArtworks,
+                                        onSelectRegionTheme = mainViewModel::updateRegionTheme,
+                                        onToggleHideCollectionPrices = mainViewModel::updateHideCollectionPrices,
                                         onSelectCurrency = mainViewModel::setCurrency,
                                         onSelectDefaultLanguage = mainViewModel::setDefaultCardLanguage,
                                         onSelectValuationBasis = mainViewModel::setValuationBasis,
@@ -456,6 +488,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val priceHistory by detailViewModel.priceHistory.collectAsStateWithLifecycle()
                                     val watchlistAlerts by detailViewModel.watchlistAlerts.collectAsStateWithLifecycle()
                                     val specializedDecks by detailViewModel.specializedDecks.collectAsStateWithLifecycle()
+                                    val relatedCards by detailViewModel.relatedCards.collectAsStateWithLifecycle()
 
                                     LaunchedEffect(detailViewModel) {
                                         detailViewModel.snackbarEvents.collect { event ->
@@ -472,7 +505,9 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         sets = sets,
                                         priceHistory = priceHistory,
                                         watchlistAlerts = watchlistAlerts,
+                                        relatedCards = relatedCards,
                                         onBack = { navController.popBackStack() },
+                                        onToggleFavorite = detailViewModel::toggleFavorite,
                                         onAdjustCopy = { p, c, l, d -> detailViewModel.adjustCopy(p, c, l, d) },
                                         onSaveCopy = { p, c, l, q, price, currency ->
                                             detailViewModel.saveCopy(p, c, l, q, price, currency)
@@ -484,6 +519,17 @@ fun RiftboundVaultApp(container: AppContainer) {
                                             navController.popBackStack(CollectionRoute, inclusive = false)
                                             navigateToTab(CatalogRoute)
                                         },
+                                        onFilterByRegion = { region ->
+                                            mainViewModel.filterCatalogByRegion(region)
+                                            navController.popBackStack(CollectionRoute, inclusive = false)
+                                            navigateToTab(CatalogRoute)
+                                        },
+                                        onFilterByChampion = { champ ->
+                                            mainViewModel.filterCatalogByChampion(champ)
+                                            navController.popBackStack(CollectionRoute, inclusive = false)
+                                            navigateToTab(CatalogRoute)
+                                        },
+                                        onOpenCard = { targetId -> navController.navigate(CardDetailRoute(targetId)) },
                                         onAddToDeck = { did, dname -> detailViewModel.addToSpecializedDeck(did, dname) },
                                         onRemoveFromDeck = detailViewModel::removeFromSpecializedDeck,
                                         onCreateAndAddDeck = detailViewModel::createDeckAndAddCard,
@@ -527,7 +573,10 @@ private fun BrandLogoBadge(
                 BorderStroke(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(HextechGoldLight.copy(alpha = 0.85f), RunicTeal)
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.secondary
+                        )
                     )
                 ),
                 shape

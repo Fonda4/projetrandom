@@ -47,9 +47,6 @@ import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
 import com.riftbound.vault.ui.components.formatCardCount
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.RunicTeal
 
 @Composable
 fun DecksScreen(
@@ -88,7 +85,7 @@ fun DecksScreen(
                         Text(
                             text = "DECK GÉNÉRAL",
                             style = MaterialTheme.typography.labelSmall,
-                            color = RunicTeal,
+                            color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.semantics { heading() }
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -111,13 +108,13 @@ fun DecksScreen(
                         Text(
                             text = "DECKS SPÉCIALISÉS (${specializedDecks.size})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = HextechGold,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = "Singleton ou Construit",
                             style = MaterialTheme.typography.labelSmall,
-                            color = FoilPurple
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
@@ -140,7 +137,7 @@ fun DecksScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_layers),
                                 contentDescription = null,
-                                tint = HextechGold,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(40.dp)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
@@ -157,7 +154,10 @@ fun DecksScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                             Button(
                                 onClick = { showCreateDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -184,7 +184,7 @@ fun DecksScreen(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 showCreateDialog = true
             },
-            containerColor = HextechGold,
+            containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
                 .align(Alignment.BottomEnd)

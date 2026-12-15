@@ -8,16 +8,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import com.riftbound.vault.domain.model.CardCondition
+import com.riftbound.vault.domain.model.CardLanguage
+import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckWithStats
+import com.riftbound.vault.domain.model.OwnedCopy
+import com.riftbound.vault.domain.model.ResalePrice
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftDeck
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.SetCompletionEntry
@@ -25,6 +32,7 @@ import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.SetCompletionBottomSheet
+import com.riftbound.vault.ui.screens.CatalogScreen
 import com.riftbound.vault.ui.screens.CollectionScreen
 import com.riftbound.vault.ui.screens.DecksScreen
 import com.riftbound.vault.ui.theme.RiftboundVaultTheme
@@ -202,5 +210,112 @@ class ViewModelsAndUiSmokeTest {
         composeRule.onNodeWithText("Progression par extension").assertIsDisplayed()
         composeRule.onNodeWithText("Playset 3x").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(SetCompletionMode.PLAYSET_3X, selectedMode)
+    }
+
+    @Test
+    fun `RegionThemeGridSection selects theme and Mode Musee hides prices on Collection only`() {
+        var chosenTheme = com.riftbound.vault.domain.model.RegionTheme.HEXTECH
+        val sampleCard = CardWithCollection(
+            card = RiftCard(
+                id = "c1",
+                riftboundId = "ogn-001",
+                tcgplayerId = "1",
+                setId = "OGN",
+                setLabel = "Origins",
+                collectorNumber = 1,
+                name = "Garen",
+                cleanName = "Garen",
+                rarity = "Rare",
+                cardType = "Unit",
+                supertype = "Champion",
+                domains = listOf("Order"),
+                tags = listOf("Demacia"),
+                energy = 5,
+                might = 5,
+                power = 1,
+                rulesPlain = null,
+                flavorText = "Pour Demacia !",
+                imageUrl = "",
+                artist = null,
+                orientation = "portrait",
+                isAlternateArt = false,
+                isOvernumbered = false,
+                isSignature = false,
+                updatedOn = null,
+                primaryRegion = "DEMACIA"
+            ),
+            ownedCopies = listOf(OwnedCopy("c1", CardPrinting.NORMAL, CardCondition.NM, CardLanguage.FR, 1, purchasePrice = null, updatedAt = 1L)),
+            prices = listOf(ResalePrice("c1", "TCGCSV", CardPrinting.NORMAL, "EUR", 12.50, 12.50, 12.50, 15.0, null, null, 1L)),
+            displayCurrency = CurrencyPreference.EUR,
+            eurPerUsdRate = 0.92,
+            isFavorite = true
+        )
+        val summary = CollectionSummary(
+            uniqueCards = 1,
+            totalCopies = 1,
+            estimatedTotalValue = 12.50,
+            pricedUniqueCards = 1,
+            lastPriceSyncAt = null,
+            displayCurrency = CurrencyPreference.EUR
+        )
+
+        composeRule.setContent {
+            var currentTab by remember { mutableStateOf(0) }
+            RiftboundVaultTheme(regionTheme = chosenTheme) {
+                if (currentTab == 0) {
+                    com.riftbound.vault.ui.components.RegionThemeGridSection(
+                        selectedTheme = chosenTheme,
+                        representativeArtworks = emptyMap(),
+                        onSelectTheme = {
+                            chosenTheme = it
+                            currentTab = 1
+                        }
+                    )
+                } else if (currentTab == 1) {
+                    CollectionScreen(
+                        summary = summary,
+                        eurPerUsdRate = 0.92,
+                        cards = listOf(sampleCard),
+                        filter = CatalogFilterState(),
+                        sets = emptyList(),
+                        domains = listOf("Order"),
+                        rarities = listOf("Rare"),
+                        syncState = SyncStatusState(),
+                        onFilterChange = {},
+                        onCardClick = {},
+                        onIncrementCard = {},
+                        onDecrementCard = {},
+                        onRefreshPrices = {},
+                        onGoToCatalog = { currentTab = 2 },
+                        onDismissBanner = {},
+                        hidePrices = true
+                    )
+                } else {
+                    CatalogScreen(
+                        cards = listOf(sampleCard),
+                        filter = CatalogFilterState(),
+                        sets = emptyList(),
+                        domains = listOf("Order"),
+                        rarities = listOf("Rare"),
+                        syncState = SyncStatusState(),
+                        onFilterChange = {},
+                        onCardClick = {},
+                        onIncrementCard = {},
+                        onDecrementCard = {},
+                        onRetrySync = {},
+                        onDismissBanner = {},
+                        displayCurrency = CurrencyPreference.EUR
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Thème Demacia, clair").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(com.riftbound.vault.domain.model.RegionTheme.DEMACIA, chosenTheme)
+
+        // CollectionScreen in Mode Musée hides prices and valuation
+        composeRule.onNodeWithText("GALERIE DU COLLECTIONNEUR").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("12,50 €", substring = true).fetchSemanticsNodes().size)
     }
 }

@@ -40,11 +40,16 @@ import androidx.compose.ui.unit.dp
 import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
+import com.riftbound.vault.domain.model.ChampionShowcaseItem
 import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.RegionShowcaseItem
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.ui.components.CardBrowserMode
+import com.riftbound.vault.ui.components.IllustratedEmptyOrSyncState
+import com.riftbound.vault.ui.components.RegionAndChampionBrowser
 import com.riftbound.vault.ui.components.RiftCardGridItem
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.SetCompletionBottomSheet
@@ -53,8 +58,6 @@ import com.riftbound.vault.ui.components.SyncStatusBanner
 import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.cardSkeletonItems
 import com.riftbound.vault.ui.components.formatCardCount
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.RunicTeal
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 import com.valentinilk.shimmer.ShimmerBounds
@@ -87,6 +90,9 @@ fun CatalogScreen(
     onSetCompletionModeChange: (SetCompletionMode) -> Unit = {},
     onSelectMissingSet: (String) -> Unit = {},
     onQuickAddBoosterNumbers: ((setId: String, numbers: String, printing: CardPrinting) -> Int)? = null,
+    regionShowcases: List<RegionShowcaseItem> = emptyList(),
+    championShowcases: List<ChampionShowcaseItem> = emptyList(),
+    spotlightCard: RiftCard? = null,
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
 ) {
@@ -146,6 +152,19 @@ fun CatalogScreen(
                     )
                 }
 
+                if (regionShowcases.isNotEmpty() || championShowcases.isNotEmpty()) {
+                    item(key = "region_champion_browser", span = { GridItemSpan(maxLineSpan) }, contentType = "browser") {
+                        RegionAndChampionBrowser(
+                            regionShowcases = regionShowcases,
+                            championShowcases = championShowcases,
+                            selectedRegions = filter.selectedRegions,
+                            selectedChampion = filter.selectedChampion,
+                            onToggleRegion = { region -> onFilterChange { it.toggleRegion(region) } },
+                            onSelectChampion = { champ -> onFilterChange { it.withChampion(champ) } }
+                        )
+                    }
+                }
+
                 item(key = "count_row", span = { GridItemSpan(maxLineSpan) }, contentType = "count_row") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ViewModeAndDensityBar(
@@ -171,7 +190,7 @@ fun CatalogScreen(
                                     Text(
                                         text = "+ Saisie rapide par n° (Booster)",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = RunicTeal
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                             }
@@ -188,36 +207,25 @@ fun CatalogScreen(
                     )
                 } else if (cards.isEmpty()) {
                     item(key = "empty_catalog", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 56.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    text = if (sets.isEmpty()) "Catalogue non chargé" else "Aucun résultat trouvé",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (sets.isEmpty()) {
-                                    Button(
-                                        onClick = onRetrySync,
-                                        colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
-                                    ) {
-                                        Text("Télécharger le catalogue Riftcodex")
-                                    }
-                                } else if (hasActiveFilters) {
-                                    OutlinedButton(
-                                        onClick = { onFilterChange { it.clearCriteria(keepSearchQuery = false) } }
-                                    ) {
-                                        Text("Réinitialiser les filtres")
-                                    }
-                                }
+                        IllustratedEmptyOrSyncState(
+                            title = if (sets.isEmpty()) "Catalogue non chargé" else "Aucun résultat trouvé",
+                            subtitle = if (sets.isEmpty()) {
+                                "Téléchargez le catalogue Riftcodex pour explorer toutes les cartes, régions et cotes."
+                            } else {
+                                "Aucune carte ne correspond à vos critères actuels."
+                            },
+                            spotlightCard = spotlightCard,
+                            actionLabel = when {
+                                sets.isEmpty() -> "Télécharger le catalogue Riftcodex"
+                                hasActiveFilters -> "Réinitialiser les filtres"
+                                else -> null
+                            },
+                            onAction = when {
+                                sets.isEmpty() -> onRetrySync
+                                hasActiveFilters -> { { onFilterChange { it.clearCriteria(keepSearchQuery = false) } } }
+                                else -> null
                             }
-                        }
+                        )
                     }
                 } else {
                     items(cards, key = { it.card.id }, contentType = { if (isCompact) "card_compact" else "card_grid_item" }) { item ->
@@ -336,7 +344,10 @@ private fun QuickBoosterEntryDialog(
             Button(
                 enabled = rawNumbers.isNotBlank(),
                 onClick = { onConfirm(selectedSetId, rawNumbers, selectedPrinting) },
-                colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Text("Ajouter au classeur")
             }

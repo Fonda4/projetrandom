@@ -31,8 +31,6 @@ import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.TextSecondary
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -91,11 +89,11 @@ fun VicoLabeledBarChart(
             thickness = 16.dp
         )
         val axisLabel = rememberTextComponent(
-            style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary)
+            style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
         )
         val markerLabel = rememberTextComponent(
             style = MaterialTheme.typography.labelSmall.copy(
-                color = HextechGoldLight,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
         )
@@ -194,11 +192,11 @@ fun VicoPriceHistoryLineChart(
     val vicoTheme = rememberM3VicoTheme()
     ProvideVicoTheme(vicoTheme) {
         val axisLabel = rememberTextComponent(
-            style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary)
+            style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
         )
         val markerLabel = rememberTextComponent(
             style = MaterialTheme.typography.labelSmall.copy(
-                color = HextechGoldLight,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
         )

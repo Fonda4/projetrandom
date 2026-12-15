@@ -49,8 +49,6 @@ import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.ui.components.CardArtworkImage
 import com.riftbound.vault.ui.components.formatCardCount
 import com.riftbound.vault.ui.components.formatValuation
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -200,7 +198,7 @@ internal fun AddCardToDeckBottomSheet(
                             }
                             if (isBlocked) {
                                 Surface(
-                                    color = HextechGold.copy(alpha = 0.22f),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.padding(end = 6.dp)
                                 ) {
@@ -211,14 +209,14 @@ internal fun AddCardToDeckBottomSheet(
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,
-                                            tint = HextechGoldLight,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = if (alreadyExact) "Ajoutée" else "Même nom",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = HextechGoldLight
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                 }
@@ -232,7 +230,7 @@ internal fun AddCardToDeckBottomSheet(
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = "Ajouter ${item.card.name} au deck",
-                                        tint = HextechGold
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

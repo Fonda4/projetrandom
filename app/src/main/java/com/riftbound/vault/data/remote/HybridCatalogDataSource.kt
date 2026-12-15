@@ -2,6 +2,7 @@ package com.riftbound.vault.data.remote
 
 import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -267,7 +268,8 @@ class HybridCatalogDataSource(
                 (leftToken.contains("*") && !name.contains("Signature", ignoreCase = true) && !rarity.contains("Signature", ignoreCase = true)),
             isSignature = name.contains("Signature", ignoreCase = true) ||
                 rarity.contains("Signature", ignoreCase = true),
-            updatedOn = modifiedOn
+            updatedOn = modifiedOn,
+            primaryRegion = RuneterraRegionCatalog.detectPrimaryRegion(tags)
         )
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -30,7 +31,6 @@ import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.TextSecondary
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.shimmer
 
@@ -119,7 +119,7 @@ fun CardArtworkImage(
                 Text(
                     text = card.displayNumber,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = Color(0xFFA8B8CE),
                     maxLines = 1
                 )
             }

@@ -12,7 +12,11 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.ValuationBasis
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.catch
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +42,9 @@ data class UserPreferences(
     val lastCatalogSyncAt: Long = 0L,
     val lastPriceSyncAt: Long = 0L,
     val lastFxSyncAt: Long = 0L,
-    val manualFxOverride: Boolean = false
+    val manualFxOverride: Boolean = false,
+    val regionTheme: RegionTheme = RegionTheme.HEXTECH,
+    val hideCollectionPrices: Boolean = false
 ) {
     companion object {
         const val DEFAULT_EUR_PER_USD_RATE = 0.92
@@ -96,6 +102,8 @@ class UserPreferencesRepository(
         val LAST_PRICE_SYNC = longPreferencesKey("last_price_sync_at")
         val LAST_FX_SYNC = longPreferencesKey("last_fx_sync_at")
         val MANUAL_FX_OVERRIDE = booleanPreferencesKey("manual_fx_override")
+        val REGION_THEME = stringPreferencesKey("region_theme")
+        val HIDE_COLLECTION_PRICES = booleanPreferencesKey("hide_collection_prices")
     }
 
     private val apiKeyState = MutableStateFlow("")
@@ -120,7 +128,9 @@ class UserPreferencesRepository(
     }
 
     val preferences: Flow<UserPreferences> = combine(
-        context.dataStore.data,
+        context.dataStore.data.catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        },
         apiKeyState.onStart { ensureSecretLoaded() }
     ) { prefs, encryptedKey ->
         val legacyKey = prefs[Keys.LEGACY_CUSTOM_PROXY_API_KEY].orEmpty()
@@ -136,7 +146,9 @@ class UserPreferencesRepository(
             lastCatalogSyncAt = prefs[Keys.LAST_CATALOG_SYNC] ?: 0L,
             lastPriceSyncAt = prefs[Keys.LAST_PRICE_SYNC] ?: 0L,
             lastFxSyncAt = prefs[Keys.LAST_FX_SYNC] ?: 0L,
-            manualFxOverride = prefs[Keys.MANUAL_FX_OVERRIDE] ?: false
+            manualFxOverride = prefs[Keys.MANUAL_FX_OVERRIDE] ?: false,
+            regionTheme = RegionTheme.fromId(prefs[Keys.REGION_THEME]),
+            hideCollectionPrices = prefs[Keys.HIDE_COLLECTION_PRICES] ?: false
         )
     }.distinctUntilChanged()
 
@@ -239,5 +251,13 @@ class UserPreferencesRepository(
 
     suspend fun setLastPriceSyncAt(timestampMs: Long) {
         context.dataStore.edit { it[Keys.LAST_PRICE_SYNC] = timestampMs }
+    }
+
+    suspend fun setRegionTheme(theme: RegionTheme) {
+        context.dataStore.edit { it[Keys.REGION_THEME] = theme.id }
+    }
+
+    suspend fun setHideCollectionPrices(hide: Boolean) {
+        context.dataStore.edit { it[Keys.HIDE_COLLECTION_PRICES] = hide }
     }
 }

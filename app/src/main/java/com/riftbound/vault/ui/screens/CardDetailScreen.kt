@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -69,6 +75,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.data.remote.MarketplaceLinks
 import com.riftbound.vault.domain.model.CardCondition
@@ -80,12 +87,16 @@ import com.riftbound.vault.domain.model.DeckMembershipForCard
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.domain.model.PriceHistoryPoint
 import com.riftbound.vault.domain.model.PriceValuationCalculator
+import com.riftbound.vault.domain.model.RelatedCardsBundle
+import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.RulesTextFormatter
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.domain.model.WatchlistAlert
 import com.riftbound.vault.domain.model.WatchlistDirection
 import com.riftbound.vault.ui.components.Card3DDragMode
 import com.riftbound.vault.ui.components.Interactive3DCard
+import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.cardHeroSharedElement
 import com.riftbound.vault.ui.components.formatSignedMoneyDelta
 import com.riftbound.vault.ui.components.formatTimestamp
@@ -94,14 +105,8 @@ import com.riftbound.vault.ui.components.friendlyPriceSourceLabel
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DangerRed
 import com.riftbound.vault.ui.theme.DomainPillBadge
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGlassSurface
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechNavy
 import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
@@ -129,7 +134,12 @@ fun CardDetailScreen(
     watchlistAlerts: List<WatchlistAlert> = emptyList(),
     onUpsertWatchlistAlert: (CardPrinting, Double, CurrencyPreference, WatchlistDirection) -> Unit = { _, _, _, _ -> },
     onDeleteWatchlistAlert: (CardPrinting, WatchlistDirection) -> Unit = { _, _ -> },
-    onSearchTagOrArtist: ((String) -> Unit)? = null
+    onSearchTagOrArtist: ((String) -> Unit)? = null,
+    relatedCards: RelatedCardsBundle = RelatedCardsBundle(),
+    onToggleFavorite: () -> Unit = {},
+    onFilterByRegion: ((String) -> Unit)? = null,
+    onFilterByChampion: ((String) -> Unit)? = null,
+    onOpenCard: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -165,11 +175,23 @@ fun CardDetailScreen(
                     },
                     actions = {
                         if (detail != null) {
+                            IconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleFavorite()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (detail.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                    contentDescription = if (detail.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+                                    tint = if (detail.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                             IconButton(onClick = { showWatchlistDialog = true }) {
                                 Icon(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "Configurer une alerte de prix",
-                                    tint = if (watchlistAlerts.any { it.enabled }) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                                    tint = if (watchlistAlerts.any { it.enabled }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -178,9 +200,9 @@ fun CardDetailScreen(
                     modifier = Modifier
                         .hazeBlur(
                             input = HazeInput.Sources(detailHazeState),
-                            style = HazeMaterials.thin(containerColor = HextechNavy)
+                            style = HazeMaterials.thin(containerColor = MaterialTheme.regionChrome.headerGradientTop)
                         )
-                        .background(HextechGlassSurface.copy(alpha = 0.65f))
+                        .background(MaterialTheme.regionChrome.glassSurface.copy(alpha = 0.72f))
                 )
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -199,7 +221,7 @@ fun CardDetailScreen(
                         .padding(innerPadding),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = HextechGold)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 return@Scaffold
             }
@@ -256,7 +278,7 @@ fun CardDetailScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_auto_awesome),
                                     contentDescription = null,
-                                    tint = HextechGoldLight,
+                                    tint = MaterialTheme.regionChrome.navSelectedContent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -313,7 +335,7 @@ fun CardDetailScreen(
                                 text = "x${detail.totalQuantity}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (detail.totalQuantity > 0) HextechGoldLight else TextSecondary,
+                                color = if (detail.totalQuantity > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp)
                             )
                             IconButton(
@@ -356,7 +378,7 @@ fun CardDetailScreen(
                             Text(
                                 text = if (detail.totalQuantity > 0) "Total possédé" else "Cote unitaire",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -402,25 +424,74 @@ fun CardDetailScreen(
                         ) {
                             MetadataBadge(card.cardType)
                             card.domains.forEach { domain -> DomainPillBadge(domain = domain) }
+                            val resolvedRegion = card.resolvedRegion
+                            val regionInfo = remember(resolvedRegion) {
+                                resolvedRegion?.let { RuneterraRegionCatalog.findByKey(it) }
+                            }
+                            if (regionInfo != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .then(
+                                            if (onFilterByRegion != null) {
+                                                Modifier.clickable(role = Role.Button) { onFilterByRegion(regionInfo.key) }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        RegionCrestBadge(
+                                            crestUrl = regionInfo.crestUrl,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            size = 15.dp
+                                        )
+                                        Text(
+                                            text = regionInfo.displayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
                             card.energy?.let { MetadataBadge("Énergie $it") }
                             card.might?.let { MetadataBadge("Puissance $it") }
                             card.power?.let { MetadataBadge("Coût Power $it") }
-                            if (card.isSignature) MetadataBadge("Signature", tint = FoilPurple)
-                            if (card.isOvernumbered) MetadataBadge("Overnumbered", tint = FoilPurple)
-                            if (card.isAlternateArt) MetadataBadge("Alternate Art", tint = FoilPurple)
+                            if (card.isSignature) MetadataBadge("Signature", tint = MaterialTheme.colorScheme.tertiary)
+                            if (card.isOvernumbered) MetadataBadge("Overnumbered", tint = MaterialTheme.colorScheme.tertiary)
+                            if (card.isAlternateArt) MetadataBadge("Alternate Art", tint = MaterialTheme.colorScheme.tertiary)
                         }
 
-                        // Clickable Tags & Artist chips
-                        if (card.tags.isNotEmpty() || !card.artist.isNullOrBlank()) {
+                        // Clickable Champion, Tags & Artist chips
+                        val championChip = card.supertype
+                            ?.takeIf { it.equals("Champion", ignoreCase = true) || it.equals("Legend", ignoreCase = true) }
+                            ?.let { card.baseCardName }
+                        if (card.tags.isNotEmpty() || !card.artist.isNullOrBlank() || championChip != null) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(top = 2.dp)
                             ) {
+                                championChip?.let { champ ->
+                                    ClickableFilterChipBadge(
+                                        label = "Champion : $champ",
+                                        accent = MaterialTheme.colorScheme.primary,
+                                        enabled = onFilterByChampion != null,
+                                        onClick = { onFilterByChampion?.invoke(champ) }
+                                    )
+                                }
                                 card.tags.forEach { tag ->
                                     ClickableFilterChipBadge(
                                         label = "#$tag",
-                                        accent = RunicTeal,
+                                        accent = MaterialTheme.colorScheme.secondary,
                                         enabled = onSearchTagOrArtist != null,
                                         onClick = { onSearchTagOrArtist?.invoke(tag) }
                                     )
@@ -428,7 +499,7 @@ fun CardDetailScreen(
                                 card.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                                     ClickableFilterChipBadge(
                                         label = "Illustration : $artist",
-                                        accent = HextechGoldLight,
+                                        accent = MaterialTheme.colorScheme.primary,
                                         enabled = onSearchTagOrArtist != null,
                                         onClick = { onSearchTagOrArtist?.invoke(artist) }
                                     )
@@ -437,18 +508,40 @@ fun CardDetailScreen(
                         }
                     }
 
-                    // Rules & Flavor
-                    if (formattedRules.isNotEmpty() || !card.flavorText.isNullOrBlank()) {
+                    // Dedicated Univers (Flavor + Artist) & Rules
+                    if (formattedRules.isNotEmpty() || !card.flavorText.isNullOrBlank() || !card.artist.isNullOrBlank()) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            border = BorderStroke(1.dp, MaterialTheme.regionChrome.glassBorder)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                Text(
+                                    text = "UNIVERS & RÈGLES",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.semantics { heading() }
+                                )
+                                if (!card.flavorText.isNullOrBlank()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Text(
+                                            text = "« ${card.flavorText} »",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontStyle = FontStyle.Italic,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
                                 if (formattedRules.isNotEmpty()) {
                                     SelectionContainer {
                                         Text(
@@ -460,11 +553,10 @@ fun CardDetailScreen(
                                         )
                                     }
                                 }
-                                if (!card.flavorText.isNullOrBlank()) {
+                                card.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                                     Text(
-                                        text = card.flavorText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontStyle = FontStyle.Italic,
+                                        text = "Illustré par $artist",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -472,10 +564,19 @@ fun CardDetailScreen(
                         }
                     }
 
+                    // Galerie des Variantes (Alt Art / Overnumbered / Signature)
+                    if (relatedCards.variants.isNotEmpty()) {
+                        RelatedCardCarouselSection(
+                            title = "GALERIE DES VARIANTES (${relatedCards.variants.size})",
+                            cards = relatedCards.variants,
+                            onCardClick = onOpenCard
+                        )
+                    }
+
                     // Owned Collection Management with Per-Variant ROI / P&L
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, HextechGold.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -492,7 +593,7 @@ fun CardDetailScreen(
                                     Text(
                                         text = "MES EXEMPLAIRES",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = HextechGoldLight,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.semantics { heading() }
                                     )
                                     Text(
@@ -505,7 +606,10 @@ fun CardDetailScreen(
                                         editingCopy = null
                                         showAddVariantDialog = true
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = HextechGold)
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -616,7 +720,7 @@ fun CardDetailScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.Add,
                                                     contentDescription = "Ajouter 1 exemplaire ${copy.printing.label} ${copy.language.code}",
-                                                    tint = HextechGold
+                                                    tint = MaterialTheme.colorScheme.primary
                                                 )
                                             }
                                         }
@@ -637,7 +741,7 @@ fun CardDetailScreen(
                     // Resale Market Section
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, RunicTeal.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -648,7 +752,7 @@ fun CardDetailScreen(
                             Text(
                                 text = "PRIX DISPONIBLES À LA REVENTE",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = RunicTeal,
+                                color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.semantics { heading() }
                             )
 
@@ -732,7 +836,10 @@ fun CardDetailScreen(
                                             onNotifyMessage("Impossible d'ouvrir le lien TCGplayer.", true)
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = RunicTeal),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
+                                    ),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
@@ -750,7 +857,7 @@ fun CardDetailScreen(
                     // Specialized Decks placement
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, FoilPurple.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -763,7 +870,7 @@ fun CardDetailScreen(
                                 Text(
                                     text = "DECKS SPÉCIALISÉS",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = FoilPurple,
+                                    color = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.semantics { heading() }
                                 )
                                 Text(
@@ -787,6 +894,31 @@ fun CardDetailScreen(
                                 Text("Decks")
                             }
                         }
+                    }
+
+                    // Cartes liées (Champion / Région / Artiste)
+                    if (relatedCards.sameChampion.isNotEmpty()) {
+                        RelatedCardCarouselSection(
+                            title = "MÊME CHAMPION (${card.baseCardName})",
+                            cards = relatedCards.sameChampion,
+                            onCardClick = onOpenCard
+                        )
+                    }
+                    if (relatedCards.sameRegion.isNotEmpty()) {
+                        val regionLabel = card.resolvedRegion?.let { RuneterraRegionCatalog.findByKey(it)?.displayName }
+                            ?: card.resolvedRegion.orEmpty()
+                        RelatedCardCarouselSection(
+                            title = "MÊME RÉGION ($regionLabel)",
+                            cards = relatedCards.sameRegion,
+                            onCardClick = onOpenCard
+                        )
+                    }
+                    if (relatedCards.sameArtist.isNotEmpty()) {
+                        RelatedCardCarouselSection(
+                            title = "MÊME ARTISTE (${card.artist.orEmpty()})",
+                            cards = relatedCards.sameArtist,
+                            onCardClick = onOpenCard
+                        )
                     }
                 }
             }
@@ -898,6 +1030,71 @@ fun CardDetailScreen(
 }
 
 @Composable
+private fun RelatedCardCarouselSection(
+    title: String,
+    cards: List<CardWithCollection>,
+    onCardClick: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(cards, key = { it.card.id }) { item ->
+                val related = item.card
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.regionChrome.glassBorder),
+                    modifier = Modifier
+                        .width(106.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onCardClick(related.id) }
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.716f)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            if (related.imageUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = related.imageUrl,
+                                    contentDescription = related.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.padding(6.dp)) {
+                            Text(
+                                text = related.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = related.displayNumber,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MetadataBadge(
     text: String,
     tint: Color = MaterialTheme.colorScheme.onSurface
@@ -924,7 +1121,7 @@ private fun ClickableFilterChipBadge(
     onClick: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF141D34),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = if (enabled) 0.65f else 0.35f)),
         modifier = Modifier

@@ -5,9 +5,11 @@ import com.riftbound.vault.data.local.UserPreferencesRepository
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
 import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
 import com.riftbound.vault.data.local.toDomain
@@ -20,6 +22,7 @@ import com.riftbound.vault.data.remote.HttpClientHelper
 import com.riftbound.vault.data.remote.PriceDataSource
 import com.riftbound.vault.data.remote.RiftcodexCatalogDataSource
 import com.riftbound.vault.domain.model.CardCondition
+import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
@@ -39,6 +42,7 @@ import com.riftbound.vault.domain.model.PriceHistoryPoint
 import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.domain.model.PriceValuationCalculator
+import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.ValuationBasis
@@ -95,7 +99,8 @@ class CollectionRepository(
     private val proxyDataSourceFactory: (String, String) -> PriceDataSource = { url, key ->
         CustomProxyPriceDataSource(http = http, proxyBaseUrl = url, apiKey = key, json = json)
     },
-    private val priceHistoryDao: PriceHistoryDao? = null
+    private val priceHistoryDao: PriceHistoryDao? = null,
+    private val favoriteDao: FavoriteDao? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val catalogSyncMutex = Mutex()
@@ -105,7 +110,8 @@ class CollectionRepository(
         catalogDao = catalogDao,
         collectionDao = collectionDao,
         priceDao = priceDao,
-        deckDao = deckDao
+        deckDao = deckDao,
+        favoriteDao = favoriteDao
     )
 
     private val backupManager = CollectionBackupManager(
@@ -113,7 +119,8 @@ class CollectionRepository(
         collectionDao = collectionDao,
         deckDao = deckDao,
         json = json,
-        transactionRunner = transactionRunner
+        transactionRunner = transactionRunner,
+        favoriteDao = favoriteDao
     )
 
     private val historyRecorder = PriceHistoryRecorder(
@@ -141,21 +148,26 @@ class CollectionRepository(
             sharedDomainCardsFlow,
             collectionDao.observeAllOwned(),
             priceDao.observeAllPrices(),
+            favoriteDao?.observeAllFavorites() ?: flowOf(emptyList()),
             prefsRepo.preferences
-        ) { domainCards, owned, prices, prefs ->
+        ) { domainCards, owned, prices, favorites, prefs ->
             val ownedByCard = owned.groupBy { it.cardId }
             val pricesByCard = prices.groupBy { it.cardId }
+            val favByCard = favorites.associateBy { it.cardId }
 
             domainCards.map { card ->
                 val domainOwned = ownedByCard[card.id].orEmpty().map { it.toDomain() }
                 val domainPrices = pricesByCard[card.id].orEmpty().map { it.toDomain() }
+                val fav = favByCard[card.id]
                 CardWithCollection(
                     card = card,
                     ownedCopies = domainOwned,
                     prices = domainPrices,
                     displayCurrency = prefs.currency,
                     eurPerUsdRate = prefs.eurPerUsdRate,
-                    valuationBasis = prefs.valuationBasis
+                    valuationBasis = prefs.valuationBasis,
+                    isFavorite = fav != null,
+                    favoritedAt = fav?.favoritedAt
                 )
             }
         }
@@ -174,19 +186,56 @@ class CollectionRepository(
             catalogDao.observeCardById(cardId),
             collectionDao.observeOwnedForCard(cardId),
             priceDao.observePricesForCard(cardId),
+            favoriteDao?.observeAllFavorites() ?: flowOf(emptyList()),
             prefsRepo.preferences
-        ) { cardEntity, ownedEntities, priceEntities, prefs ->
+        ) { cardEntity, ownedEntities, priceEntities, favorites, prefs ->
             cardEntity?.let { entity ->
+                val fav = favorites.firstOrNull { it.cardId == entity.id }
                 CardWithCollection(
                     card = entity.toDomain(),
                     ownedCopies = ownedEntities.map { it.toDomain() },
                     prices = priceEntities.map { it.toDomain() },
                     displayCurrency = prefs.currency,
                     eurPerUsdRate = prefs.eurPerUsdRate,
-                    valuationBasis = prefs.valuationBasis
+                    valuationBasis = prefs.valuationBasis,
+                    isFavorite = fav != null,
+                    favoritedAt = fav?.favoritedAt
                 )
             }
         }.flowOn(Dispatchers.Default)
+
+    fun observeRegionRepresentativeArtworks(): Flow<Map<RegionTheme, RiftCard>> =
+        catalogDao.observeRegionTaggedCards()
+            .map { entities ->
+                val byRegion = HashMap<String, RiftCard>()
+                for (entity in entities) {
+                    val region = entity.primaryRegion ?: continue
+                    val key = region.lowercase()
+                    if (key !in byRegion) {
+                        byRegion[key] = entity.toDomain()
+                    }
+                }
+                buildMap {
+                    for (theme in RegionTheme.entries) {
+                        val rep = theme.catalogRegionKeys
+                            .firstNotNullOfOrNull { byRegion[it.lowercase()] }
+                        if (rep != null) put(theme, rep)
+                    }
+                }
+            }
+            .flowOn(Dispatchers.Default)
+
+    suspend fun toggleFavorite(cardId: String): Boolean = withContext(Dispatchers.IO) {
+        val dao = favoriteDao ?: return@withContext false
+        val existing = dao.getFavorite(cardId)
+        if (existing != null) {
+            dao.deleteFavorite(cardId)
+            false
+        } else {
+            dao.upsertFavorite(FavoriteCardEntity(cardId = cardId, favoritedAt = System.currentTimeMillis()))
+            true
+        }
+    }
 
     fun observeCollectionSummary(
         cardsFlow: Flow<List<CardWithCollection>> = observeAllCardsWithCollection()
@@ -414,7 +463,9 @@ class CollectionRepository(
                         entries = entries,
                         ownedNeededUnits = ownedNeededUnits,
                         sharedAcrossOtherDecksCount = sharedMap,
-                        analytics = analytics
+                        analytics = analytics,
+                        coverCard = CardFilterEngine.pickDeckCoverCard(entries),
+                        dominantRegion = CardFilterEngine.computeDeckDominantRegion(entries)
                     )
                 }
             }
@@ -920,6 +971,14 @@ class CollectionRepository(
         apiKey: String
     ) {
         prefsRepo.setPriceSourceConfig(mode, proxyUrl, apiKey)
+    }
+
+    suspend fun updateRegionTheme(theme: RegionTheme) {
+        prefsRepo.setRegionTheme(theme)
+    }
+
+    suspend fun updateHideCollectionPrices(hide: Boolean) {
+        prefsRepo.setHideCollectionPrices(hide)
     }
 
     companion object {

@@ -48,11 +48,7 @@ import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.PriceValuationCalculator
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DangerRed
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -104,20 +100,20 @@ fun CollectionAnalyticsSection(
                 Icon(
                     painter = painterResource(R.drawable.ic_bar_chart),
                     contentDescription = null,
-                    tint = RunicTeal,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = "Répartition, tendances & Top 5",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = HextechGoldLight
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             Text(
                 text = if (expanded) "Masquer" else "Analyser",
                 style = MaterialTheme.typography.labelSmall,
-                color = RunicTeal,
+                color = MaterialTheme.colorScheme.secondary,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -133,8 +129,8 @@ fun CollectionAnalyticsSection(
                         onClick = { analyticsTab = 0 },
                         label = { Text("Par Set") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF332709),
-                            selectedLabelColor = HextechGoldLight
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                     FilterChip(
@@ -142,18 +138,19 @@ fun CollectionAnalyticsSection(
                         onClick = { analyticsTab = 1 },
                         label = { Text("Par Domaine") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF103837),
-                            selectedLabelColor = RunicTeal
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     )
                     if (portfolioSnapshots.size >= 2) {
+                        val pos = MaterialTheme.regionChrome.positiveAccent
                         FilterChip(
                             selected = analyticsTab == 2,
                             onClick = { analyticsTab = 2 },
                             label = { Text("Évolution") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF10382B),
-                                selectedLabelColor = PositiveGreen
+                                selectedContainerColor = pos.copy(alpha = 0.22f),
+                                selectedLabelColor = pos
                             )
                         )
                     }
@@ -176,7 +173,7 @@ fun CollectionAnalyticsSection(
                             VicoPriceHistoryLineChart(
                                 labels = labels,
                                 values = values,
-                                lineColor = PositiveGreen,
+                                lineColor = MaterialTheme.regionChrome.positiveAccent,
                                 currencySymbol = currency.symbol,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -192,7 +189,7 @@ fun CollectionAnalyticsSection(
                             VicoLabeledBarChart(
                                 labels = entries.map { it.label },
                                 values = entries.map { it.value },
-                                barColor = if (byDomain) RunicTeal else HextechGold,
+                                barColor = if (byDomain) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                 isIntegerY = false,
                                 currencySymbol = currency.symbol,
                                 modifier = Modifier
@@ -209,7 +206,7 @@ fun CollectionAnalyticsSection(
                         text = "Variations marquantes (7 jours)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -229,7 +226,7 @@ fun CollectionAnalyticsSection(
                         text = "Top ${analytics.topValuableCards.size} cartes les plus cotées",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -254,7 +251,7 @@ private fun PriceMoverRow(
     onClick: () -> Unit
 ) {
     val positive = mover.deltaDisplay >= 0.0
-    val accent = if (positive) PositiveGreen else DangerRed
+    val accent = if (positive) MaterialTheme.regionChrome.positiveAccent else MaterialTheme.colorScheme.error
     val sign = if (positive) "+" else ""
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -282,7 +279,7 @@ private fun PriceMoverRow(
                 Text(
                     text = "${currency.format(mover.previousPriceDisplay)} → ${currency.format(mover.currentPriceDisplay)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Text(
@@ -326,7 +323,7 @@ private fun TopValuableCardRow(
                 text = "#$rank",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = HextechGoldLight,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.width(22.dp)
             )
             AsyncImage(
@@ -349,14 +346,14 @@ private fun TopValuableCardRow(
                 Text(
                     text = "${item.card.displayNumber} • x${item.totalQuantity}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = Color(0xFFA8B8CE)
                 )
             }
             Text(
                 text = unitFormatted,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = PositiveGreen
+                color = Color(0xFF4ADEA7)
             )
         }
     }

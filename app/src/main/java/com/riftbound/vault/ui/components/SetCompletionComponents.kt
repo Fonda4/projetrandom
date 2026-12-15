@@ -40,12 +40,7 @@ import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.SetCompletionEntry
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechSurface
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 
 /**
  * Compact header button / strip showing overall set completion and opening the full tracker sheet.
@@ -55,13 +50,15 @@ fun SetCompletionTriggerStrip(
     summary: SetCompletionSummary,
     currency: CurrencyPreference,
     onOpenTracker: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hidePrices: Boolean = false
 ) {
     if (summary.overallTotal <= 0) return
+    val posColor = MaterialTheme.regionChrome.positiveAccent
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, HextechGold.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -78,7 +75,7 @@ fun SetCompletionTriggerStrip(
                     text = "Complétion (${summary.mode.label}) : ${summary.overallOwned} / ${summary.overallTotal} (${summary.overallPercent} %)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = HextechGoldLight,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -87,25 +84,25 @@ fun SetCompletionTriggerStrip(
                     text = "Détails →",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = RunicTeal
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { summary.overallRatio },
-                color = if (summary.overallPercent == 100) PositiveGreen else HextechGoldLight,
+                color = if (summary.overallPercent == 100) posColor else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
             )
-            if (summary.totalMissingValue > 0.0) {
+            if (!hidePrices && summary.totalMissingValue > 0.0) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Reste estimé pour compléter : ~${currency.format(summary.totalMissingValue)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -119,16 +116,17 @@ fun SetCompletionBottomSheet(
     currency: CurrencyPreference,
     onModeChange: (SetCompletionMode) -> Unit,
     onSelectMissingSet: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    hidePrices: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = HextechSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Surface(
-                color = HextechGoldLight.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .padding(vertical = 12.dp)
@@ -147,13 +145,13 @@ fun SetCompletionBottomSheet(
                 text = "Progression par extension",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = HextechGoldLight,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = "Touchez une extension pour filtrer ses cartes manquantes.",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -168,8 +166,8 @@ fun SetCompletionBottomSheet(
                         onClick = { onModeChange(mode) },
                         label = { Text(mode.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF332709),
-                            selectedLabelColor = HextechGoldLight
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                 }
@@ -190,6 +188,7 @@ fun SetCompletionBottomSheet(
                     SetCompletionRow(
                         entry = entry,
                         currency = currency,
+                        hidePrices = hidePrices,
                         onClick = {
                             onSelectMissingSet(entry.setId)
                             onDismiss()
@@ -205,14 +204,16 @@ fun SetCompletionBottomSheet(
 private fun SetCompletionRow(
     entry: SetCompletionEntry,
     currency: CurrencyPreference,
+    hidePrices: Boolean,
     onClick: () -> Unit
 ) {
+    val posColor = MaterialTheme.regionChrome.positiveAccent
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             1.dp,
-            if (entry.percent == 100) PositiveGreen.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
+            if (entry.percent == 100) posColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -237,22 +238,22 @@ private fun SetCompletionRow(
                         text = "${entry.ownedCount} / ${entry.totalCount} (${entry.percent} %)" +
                             if (entry.missingCount > 0) " • Manquantes : ${entry.missingCount}" else " • Complet !",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (entry.percent == 100) PositiveGreen else TextSecondary
+                        color = if (entry.percent == 100) posColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (entry.estimatedMissingValue > 0.0) {
+                if (!hidePrices && entry.estimatedMissingValue > 0.0) {
                     Text(
                         text = "~${currency.format(entry.estimatedMissingValue)}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = HextechGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { entry.ratio },
-                color = if (entry.percent == 100) PositiveGreen else RunicTeal,
+                color = if (entry.percent == 100) posColor else MaterialTheme.colorScheme.secondary,
                 trackColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()

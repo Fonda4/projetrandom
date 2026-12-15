@@ -39,10 +39,7 @@ import com.riftbound.vault.domain.model.DeckAnalytics
 import com.riftbound.vault.domain.model.RiftboundDeckGuidelines
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DomainPillBadge
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,7 +103,7 @@ fun DeckAnalyticsCard(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -142,7 +139,7 @@ fun DeckAnalyticsCard(
                             Text(
                                 text = "Manquant : $missingCostFormatted",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = HextechGoldLight,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -150,7 +147,7 @@ fun DeckAnalyticsCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(
                         progress = { analytics.completionRatio },
-                        color = if (pct == 100) PositiveGreen else primaryStyle.glow,
+                        color = if (pct == 100) MaterialTheme.regionChrome.positiveAccent else primaryStyle.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -165,7 +162,7 @@ fun DeckAnalyticsCard(
                             text = "Courbe d'énergie",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = HextechGoldLight
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         VicoLabeledBarChart(
@@ -185,7 +182,7 @@ fun DeckAnalyticsCard(
                             text = "Domaines",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(
@@ -204,7 +201,7 @@ fun DeckAnalyticsCard(
                             text = "Types de cartes",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(
@@ -232,7 +229,7 @@ fun DeckAnalyticsCard(
                     Text(
                         text = "Repères format Construit Riftbound (indicatif)",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     val g = analytics.guidelines
@@ -269,7 +266,7 @@ fun DeckAnalyticsCard(
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, RunicTeal.copy(alpha = 0.35f))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
                         ) {
                             Column(
                                 modifier = Modifier
@@ -281,7 +278,7 @@ fun DeckAnalyticsCard(
                                     Text(
                                         text = "• $tip",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = HextechGoldLight
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -295,19 +292,20 @@ fun DeckAnalyticsCard(
 
 @Composable
 private fun GuidelineChip(label: String, met: Boolean) {
+    val pos = MaterialTheme.regionChrome.positiveAccent
     Surface(
-        color = if (met) PositiveGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (met) pos.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (met) PositiveGreen.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+            color = if (met) pos.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Text(
             text = if (met) "✓ $label" else label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (met) PositiveGreen else TextSecondary,
+            color = if (met) pos else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }

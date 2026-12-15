@@ -54,14 +54,9 @@ import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CatalogFilterState
 import com.riftbound.vault.domain.model.OwnershipFilter
 import com.riftbound.vault.domain.model.RiftSet
+import com.riftbound.vault.domain.model.RuneterraRegionCatalog
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
-import com.riftbound.vault.ui.theme.FoilPurple
-import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.HextechSurface
-import com.riftbound.vault.ui.theme.PositiveGreen
-import com.riftbound.vault.ui.theme.RunicTeal
-import com.riftbound.vault.ui.theme.TextSecondary
+import com.riftbound.vault.ui.theme.regionChrome
 import kotlinx.coroutines.launch
 
 private val ENERGY_ROWS = listOf(listOf(0, 1, 2, 3), listOf(4, 5, 6, 7))
@@ -94,10 +89,10 @@ fun CardFilterBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = HextechSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Surface(
-                color = HextechGoldLight.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .padding(vertical = 12.dp)
@@ -123,17 +118,17 @@ fun CardFilterBottomSheet(
                         text = "Filtres avancés",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = HextechGoldLight,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.semantics { heading() }
                     )
                     Text(
                         text = if (activeCount == 0) {
-                            "Sélection multiple par Domaine, Type, Énergie et Set"
+                            "Sélection multiple par Domaine, Région, Type, Énergie et Set"
                         } else {
                             "$activeCount critère(s) actif(s)"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (activeCount > 0) {
@@ -143,7 +138,7 @@ fun CardFilterBottomSheet(
                             onFilterChange { it.clearCriteria(keepSearchQuery = true) }
                         }
                     ) {
-                        Text("Réinitialiser", color = HextechGoldLight)
+                        Text("Réinitialiser", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -223,7 +218,31 @@ fun CardFilterBottomSheet(
                     }
                 }
 
-                // 2. Card Types
+                // 2. Régions de Runeterra
+                FilterSection(title = "RÉGIONS DE RUNETERRA") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        RuneterraRegionCatalog.allRegions.forEach { region ->
+                            val isSelected = filter.selectedRegions.any { it.equals(region.key, ignoreCase = true) }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onFilterChange { it.toggleRegion(region.key) }
+                                },
+                                label = { Text(region.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // 3. Card Types
                 val displayTypes = cardTypes.ifEmpty { CardFilterEngine.CANONICAL_CARD_TYPES }
                 FilterSection(title = "TYPES DE CARTES") {
                     FlowRow(
@@ -240,8 +259,8 @@ fun CardFilterBottomSheet(
                                 },
                                 label = { Text(cardType) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = RunicTeal.copy(alpha = 0.24f),
-                                    selectedLabelColor = RunicTeal
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             )
                         }
@@ -261,11 +280,11 @@ fun CardFilterBottomSheet(
                                     val label = if (bucket == 7) "7+" else "$bucket"
                                     val spoken = if (bucket == 7) "Énergie 7 ou plus" else "Énergie $bucket"
                                     Surface(
-                                        color = if (isSelected) HextechGold.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(
                                             width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) HextechGoldLight else MaterialTheme.colorScheme.outlineVariant
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -286,7 +305,7 @@ fun CardFilterBottomSheet(
                                                 text = label,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) HextechGoldLight else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -307,11 +326,11 @@ fun CardFilterBottomSheet(
                             val label = if (bucket == 3) "3+" else "$bucket"
                             val spoken = if (bucket == 3) "Power 3 ou plus" else "Power $bucket"
                             Surface(
-                                color = if (isSelected) Color(0xFF103837) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(
                                     width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) RunicTeal else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (isSelected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -332,7 +351,7 @@ fun CardFilterBottomSheet(
                                         text = "⚡ $label",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) RunicTeal else MaterialTheme.colorScheme.onSurface
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -360,8 +379,8 @@ fun CardFilterBottomSheet(
                                 },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF332709),
-                                    selectedLabelColor = HextechGoldLight
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
                         }
@@ -384,8 +403,8 @@ fun CardFilterBottomSheet(
                                 },
                                 label = { Text(keyword) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF28124D),
-                                    selectedLabelColor = FoilPurple
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             )
                         }
@@ -409,8 +428,8 @@ fun CardFilterBottomSheet(
                                     },
                                     label = { Text(rarity) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = HextechGold.copy(alpha = 0.24f),
-                                        selectedLabelColor = HextechGoldLight
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 )
                             }
@@ -420,10 +439,23 @@ fun CardFilterBottomSheet(
 
                 // 5. Special & Ownership / Pricing options
                 FilterSection(title = "OPTIONS & POSSESSION") {
+                    val posColor = MaterialTheme.regionChrome.positiveAccent
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        FilterChip(
+                            selected = filter.onlyFavorites,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onFilterChange { it.copy(onlyFavorites = !it.onlyFavorites) }
+                            },
+                            label = { Text("Favoris ❤️") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        )
                         FilterChip(
                             selected = filter.onlyFoilOrSpecial,
                             onClick = {
@@ -432,8 +464,8 @@ fun CardFilterBottomSheet(
                             },
                             label = { Text("Foil / Alt / Signature") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF28124D),
-                                selectedLabelColor = FoilPurple
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                         FilterChip(
@@ -444,8 +476,8 @@ fun CardFilterBottomSheet(
                             },
                             label = { Text("Cotées uniquement") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PositiveGreen.copy(alpha = 0.22f),
-                                selectedLabelColor = PositiveGreen
+                                selectedContainerColor = posColor.copy(alpha = 0.2f),
+                                selectedLabelColor = posColor
                             )
                         )
                     }
@@ -466,8 +498,8 @@ fun CardFilterBottomSheet(
                                     },
                                     label = { Text(mode.label) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = RunicTeal.copy(alpha = 0.24f),
-                                        selectedLabelColor = RunicTeal
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 )
                             }
@@ -492,8 +524,8 @@ fun CardFilterBottomSheet(
                                     },
                                     label = { Text("${set.setId} (${set.cardCount})") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = HextechGold.copy(alpha = 0.24f),
-                                        selectedLabelColor = HextechGoldLight
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 )
                             }
@@ -515,8 +547,8 @@ fun CardFilterBottomSheet(
                 Button(
                     onClick = ::dismissAnimated,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HextechGold,
-                        contentColor = Color(0xFF1A1200)
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(vertical = 13.dp),
@@ -548,7 +580,7 @@ private fun FilterSection(
             text = title,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { heading() }
         )
         content()

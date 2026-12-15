@@ -12,6 +12,7 @@ import com.riftbound.vault.data.local.entity.CardEntity
 import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.PriceHistoryEntity
 import com.riftbound.vault.data.remote.CatalogDataSource
 import com.riftbound.vault.data.remote.ExchangeRateProvider
@@ -26,10 +27,12 @@ import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAddResult
 import com.riftbound.vault.domain.model.DeckFormat
 import com.riftbound.vault.domain.model.DeckZone
+import com.riftbound.vault.domain.model.RegionTheme
 import com.riftbound.vault.domain.model.WatchlistDirection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +76,7 @@ class CollectionDatabaseTest {
         collectionDao = db.collectionDao(),
         priceDao = db.priceDao(),
         deckDao = db.deckDao(),
+        favoriteDao = db.favoriteDao(),
         prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
         catalogDataSource = catalogDataSource,
         tcgcsvPriceDataSource = priceDataSource,
@@ -217,7 +221,7 @@ class CollectionDatabaseTest {
                         db.execSQL("CREATE TABLE IF NOT EXISTS `card_prices` (`cardId` TEXT NOT NULL, `source` TEXT NOT NULL, `printing` TEXT NOT NULL, `tcgplayerProductId` TEXT, `currency` TEXT NOT NULL, `lowPrice` REAL, `midPrice` REAL, `marketPrice` REAL, `highPrice` REAL, `directLowPrice` REAL, `listingUrl` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cardId`, `source`, `printing`), FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
                         db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_prices_cardId` ON `card_prices` (`cardId`)")
                         db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_prices_fetchedAt` ON `card_prices` (`fetchedAt`)")
-                        db.execSQL("INSERT INTO cards VALUES ('c1', 'ogn-001-298', '1001', 'OGN', 'Origins', 1, 'Garen', 'Garen', 'Rare', 'Champion', NULL, 'Order', '', 5, 5, 1, NULL, NULL, '', NULL, 'portrait', 0, 0, 0, NULL)")
+                        db.execSQL("INSERT INTO cards VALUES ('c1', 'ogn-001-298', '1001', 'OGN', 'Origins', 1, 'Garen', 'Garen', 'Rare', 'Champion', NULL, 'Order', 'Unit,Demacia', 5, 5, 1, NULL, NULL, 'https://example.com/garen.png', NULL, 'portrait', 0, 0, 0, NULL)")
                         db.execSQL("INSERT INTO owned_cards VALUES ('c1', 'NORMAL', 'NM', 'EN', 2, 10.0, 500)")
                         db.execSQL("INSERT INTO card_prices VALUES ('c1', 'TCGCSV', 'NORMAL', '1001', 'USD', 1.0, 2.0, 2.5, 4.0, NULL, 'https://www.tcgplayer.com/product/1001', 500)")
                     }
@@ -228,13 +232,14 @@ class CollectionDatabaseTest {
         )
         helper.writableDatabase.close()
 
-        // Let Room run MIGRATION_1_2 -> MIGRATION_2_3 -> MIGRATION_3_4 -> MIGRATION_4_5 and validate v5 schema integrity!
+        // Let Room run MIGRATION_1_2 -> MIGRATION_2_3 -> MIGRATION_3_4 -> MIGRATION_4_5 -> MIGRATION_5_6 and validate v6 schema integrity!
         val migratedDb = Room.databaseBuilder(context, RiftboundDatabase::class.java, dbName)
             .addMigrations(
                 RiftboundDatabase.MIGRATION_1_2,
                 RiftboundDatabase.MIGRATION_2_3,
                 RiftboundDatabase.MIGRATION_3_4,
-                RiftboundDatabase.MIGRATION_4_5
+                RiftboundDatabase.MIGRATION_4_5,
+                RiftboundDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -253,9 +258,13 @@ class CollectionDatabaseTest {
         assertEquals("CONSTRUCTED", deckCursor.getString(2))
         deckCursor.close()
 
-        // Verify v5 tables exist and work post-migration
+        // Verify v5 & v6 tables and primaryRegion backfill work post-migration
         runBlocking {
             migratedDb.priceHistoryDao().observePortfolioSnapshots().first()
+            assertEquals("Demacia", migratedDb.catalogDao().getCardById("c1")?.primaryRegion)
+            assertEquals(1, migratedDb.catalogDao().getRepresentativeCardsForRegion("Demacia", 5).size)
+            migratedDb.favoriteDao().upsertFavorite(FavoriteCardEntity("c1", 1234L))
+            assertTrue(migratedDb.favoriteDao().getFavorite("c1") != null)
         }
 
         migratedDb.close()
@@ -550,5 +559,51 @@ class CollectionDatabaseTest {
         assertEquals(1, movers.size)
         assertEquals("c2", movers.single().item.card.id)
         assertEquals(20.0, movers.single().deltaPercent, 0.01)
+    }
+
+    @Test
+    fun `favorites, UserPreferences regionTheme and hideCollectionPrices, and backup v3 round-trip`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val c1 = CardEntity("c1", "ogn-001-298", "1001", "OGN", "Origins", 1, "Ahri", "Ahri", "Rare", "Unit", "Champion", "Calm", "Ionia", 3, 4, 1, null, null, "https://example.com/ahri.png", null, "portrait", false, false, false, null, "Ionia")
+        db.catalogDao().upsertCards(listOf(c1))
+
+        val repo = buildRepo(
+            catalogDataSource = object : CatalogDataSource {
+                override suspend fun fetchSets() = emptyList<CardSetEntity>()
+                override suspend fun fetchAllCards(onProgress: ((Int, Int) -> Unit)?) = emptyList<CardEntity>()
+            },
+            priceDataSource = object : PriceDataSource {
+                override val sourceId = "NONE"
+                override suspend fun fetchPrices(sets: List<CardSetEntity>, cards: List<CardEntity>, targetSetIds: Set<String>?) = emptyList<CardPriceEntity>()
+            }
+        )
+
+        repo.toggleFavorite("c1")
+        repo.setOwnedCopy("c1", CardPrinting.NORMAL, CardCondition.NM, CardLanguage.FR, 2, 5.0, "EUR")
+        assertTrue(repo.observeAllCardsWithCollection().first().single().isFavorite)
+
+        val exportedV3 = repo.exportCollectionJson()
+        assertTrue(exportedV3.contains("\"favoriteCardIds\""))
+
+        // Clear favorite then re-import v3 backup
+        assertFalse(repo.toggleFavorite("c1"))
+        withTimeout(3_000) {
+            repo.observeAllCardsWithCollection().first { !it.single().isFavorite }
+        }
+        repo.importCollectionJson(exportedV3, replaceExisting = true)
+        val reimported = withTimeout(3_000) {
+            repo.observeAllCardsWithCollection().first { it.single().isFavorite }
+        }
+        assertTrue(reimported.single().isFavorite)
+
+        // Verify DataStore persistence of regionTheme & hideCollectionPrices
+        val prefsRepo = UserPreferencesRepository(context, InMemorySecretStore())
+        prefsRepo.setRegionTheme(RegionTheme.DEMACIA)
+        prefsRepo.setHideCollectionPrices(true)
+        val prefs = prefsRepo.preferences.first()
+        assertEquals(RegionTheme.DEMACIA, prefs.regionTheme)
+        assertTrue(prefs.hideCollectionPrices)
+        prefsRepo.setRegionTheme(RegionTheme.HEXTECH)
+        prefsRepo.setHideCollectionPrices(false)
     }
 }

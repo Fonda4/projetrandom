@@ -391,4 +391,70 @@ class DomainEnginesAndSecurityTest {
         val normalized = RiftCard.normalizeCardBaseName(pathological)
         assertTrue(normalized.startsWith("vi"))
     }
+
+    @Test
+    fun `RuneterraRegionCatalog and CardFilterEngine support region, champion, favorites, related cards, and deck cover`() {
+        assertEquals("Mount Targon", RuneterraRegionCatalog.detectPrimaryRegion(listOf("Unit", "Mount Targon")))
+        assertEquals("Shadow Isles", RuneterraRegionCatalog.detectPrimaryRegion(listOf("Shadow Isles", "Spell")))
+        assertEquals("The Void", RuneterraRegionCatalog.detectPrimaryRegion(listOf("The Void")))
+
+        val leonaBase = card("leo1", "OGN", 10, "Leona").copy(
+            supertype = "Champion",
+            tags = listOf("Unit", "Mount Targon"),
+            primaryRegion = "Mount Targon",
+            artist = "Kudos Productions",
+            imageUrl = "https://example.com/leo1.png"
+        )
+        val leonaAlt = card("leo2", "OGN", 10, "Leona (Alternate Art)", alt = true).copy(
+            supertype = "Champion",
+            tags = listOf("Unit", "Mount Targon"),
+            primaryRegion = "Mount Targon",
+            artist = "Riot Artist",
+            imageUrl = "https://example.com/leo2.png"
+        )
+        val diana = card("dia1", "OGN", 11, "Diana").copy(
+            supertype = "Champion",
+            tags = listOf("Unit", "Mount Targon"),
+            primaryRegion = "Mount Targon",
+            artist = "Kudos Productions",
+            imageUrl = "https://example.com/dia1.png"
+        )
+        val garen = card("gar1", "OGN", 12, "Garen").copy(
+            supertype = "Champion",
+            tags = listOf("Unit", "Demacia"),
+            primaryRegion = "Demacia",
+            imageUrl = "https://example.com/gar1.png"
+        )
+
+        val wrapped = listOf(
+            CardWithCollection(leonaBase, emptyList(), emptyList(), CurrencyPreference.EUR, 0.92, isFavorite = true, favoritedAt = 100L),
+            CardWithCollection(leonaAlt, emptyList(), emptyList(), CurrencyPreference.EUR, 0.92, isFavorite = false),
+            CardWithCollection(diana, emptyList(), emptyList(), CurrencyPreference.EUR, 0.92, isFavorite = false),
+            CardWithCollection(garen, emptyList(), emptyList(), CurrencyPreference.EUR, 0.92, isFavorite = false)
+        )
+
+        val regionFiltered = CardFilterEngine.apply(wrapped, CatalogFilterState().toggleRegion("Mount Targon"), isCollectionView = false)
+        assertEquals(3, regionFiltered.size)
+
+        val favFiltered = CardFilterEngine.apply(wrapped, CatalogFilterState(onlyFavorites = true), isCollectionView = false)
+        assertEquals(listOf("leo1"), favFiltered.map { it.card.id })
+
+        val champFiltered = CardFilterEngine.apply(wrapped, CatalogFilterState().withChampion("Diana"), isCollectionView = false)
+        assertEquals(listOf("dia1"), champFiltered.map { it.card.id })
+
+        val related = CardFilterEngine.computeRelatedCards(wrapped[0], wrapped)
+        assertEquals(listOf("leo2"), related.variants.map { it.card.id })
+        assertTrue(related.sameRegion.any { it.card.id == "dia1" })
+        assertTrue(related.sameArtist.any { it.card.id == "dia1" })
+
+        val regionShowcases = CardFilterEngine.computeRegionShowcases(wrapped)
+        assertTrue(regionShowcases.any { it.region.key == "Mount Targon" && it.cardCount == 3 })
+
+        val champShowcases = CardFilterEngine.computeChampionShowcases(wrapped)
+        assertTrue(champShowcases.any { it.name == "Leona" })
+
+        val deckEntries = listOf(DeckCardEntry(wrapped[0], 1, DeckZone.CHAMPION))
+        assertEquals("leo1", CardFilterEngine.pickDeckCoverCard(deckEntries)?.id)
+        assertEquals("Mount Targon", CardFilterEngine.computeDeckDominantRegion(deckEntries))
+    }
 }

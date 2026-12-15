@@ -1,0 +1,426 @@
+package com.riftbound.vault.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.riftbound.vault.R
+import com.riftbound.vault.data.local.ProxyConfigValidator
+import com.riftbound.vault.data.local.SafeJsonFileReader
+import com.riftbound.vault.data.local.UserPreferences
+import com.riftbound.vault.data.remote.suspendRunCatching
+import com.riftbound.vault.domain.model.CardLanguage
+import com.riftbound.vault.domain.model.CurrencyPreference
+import com.riftbound.vault.domain.model.PriceSourceMode
+import com.riftbound.vault.ui.components.SyncStatusBanner
+import com.riftbound.vault.ui.components.formatTimestamp
+import com.riftbound.vault.ui.theme.HextechGold
+import com.riftbound.vault.ui.theme.RunicTeal
+import com.riftbound.vault.ui.viewmodel.SyncStatusState
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(
+    preferences: UserPreferences,
+    syncState: SyncStatusState,
+    onSelectCurrency: (CurrencyPreference) -> Unit,
+    onSelectDefaultLanguage: (CardLanguage) -> Unit,
+    onSavePriceSource: (PriceSourceMode, String, String) -> Unit,
+    onSyncCatalog: () -> Unit,
+    onSyncPrices: () -> Unit,
+    onPrefetchImages: () -> Unit,
+    onExportJson: suspend () -> String,
+    onImportJson: (String) -> Unit,
+    onImportPriceSnapshotJson: (String) -> Unit,
+    onNotifyMessage: (message: String, isError: Boolean) -> Unit,
+    onDismissBanner: () -> Unit,
+    modifier: Modifier = Modifier,
+    topContentPadding: Dp = 0.dp,
+    bottomContentPadding: Dp = 104.dp
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selectedMode by remember { mutableStateOf(preferences.priceSourceMode) }
+    var proxyUrl by remember { mutableStateOf(preferences.customProxyBaseUrl) }
+    var proxyApiKey by remember { mutableStateOf(preferences.customProxyApiKey) }
+    var showApiKey by rememberSaveable { mutableStateOf(false) }
+    var showAdvancedImport by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(
+        preferences.priceSourceMode,
+        preferences.customProxyBaseUrl,
+        preferences.customProxyApiKey
+    ) {
+        selectedMode = preferences.priceSourceMode
+        proxyUrl = preferences.customProxyBaseUrl
+        proxyApiKey = preferences.customProxyApiKey
+    }
+
+    val proxyUrlError = remember(proxyUrl, selectedMode) {
+        if (selectedMode == PriceSourceMode.CUSTOM_PROXY && proxyUrl.isNotBlank()) {
+            runCatching { ProxyConfigValidator.validateBaseUrl(proxyUrl) }
+                .exceptionOrNull()?.localizedMessage
+        } else {
+            null
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                suspendRunCatching {
+                    val json = onExportJson()
+                    SafeJsonFileReader.writeUtf8ToUri(context, uri, json)
+                }.onSuccess {
+                    onNotifyMessage("Sauvegarde JSON enregistrée avec succès.", false)
+                }.onFailure { e ->
+                    onNotifyMessage("Échec de l'export : ${e.localizedMessage ?: "erreur d'écriture"}", true)
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                suspendRunCatching {
+                    SafeJsonFileReader.readTextFromUri(context, uri)
+                }.onSuccess { content ->
+                    if (content.isNotBlank()) {
+                        onImportJson(content)
+                    } else {
+                        onNotifyMessage("Le fichier sélectionné est vide.", true)
+                    }
+                }.onFailure { e ->
+                    onNotifyMessage("Lecture impossible : ${e.localizedMessage ?: "erreur fichier"}", true)
+                }
+            }
+        }
+    }
+
+    val importPriceSnapshotLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                suspendRunCatching {
+                    SafeJsonFileReader.readTextFromUri(context, uri)
+                }.onSuccess { content ->
+                    if (content.isNotBlank()) {
+                        onImportPriceSnapshotJson(content)
+                    } else {
+                        onNotifyMessage("Le fichier snapshot est vide.", true)
+                    }
+                }.onFailure { e ->
+                    onNotifyMessage("Lecture snapshot impossible : ${e.localizedMessage ?: "erreur fichier"}", true)
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(top = topContentPadding, bottom = bottomContentPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SyncStatusBanner(syncState = syncState, onDismiss = onDismissBanner)
+
+            // Currency
+            SettingsCard(title = "DEVISE D'AFFICHAGE") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CurrencyPreference.entries.forEach { currency ->
+                        FilterChip(
+                            selected = preferences.currency == currency,
+                            onClick = { onSelectCurrency(currency) },
+                            label = { Text("${currency.code} (${currency.symbol})") }
+                        )
+                    }
+                }
+                val locale = LocalLocale.current.platformLocale
+                Text(
+                    text = "Taux appliqué pour les prix convertis (~) : 1 USD = ${String.format(locale, "%.4f", preferences.eurPerUsdRate)} EUR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Default Card Language
+            SettingsCard(title = "LANGUE PAR DÉFAUT DES CARTES") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = preferences.defaultCardLanguage == lang,
+                            onClick = { onSelectDefaultLanguage(lang) },
+                            label = { Text("${lang.code} (${lang.label})") }
+                        )
+                    }
+                }
+                Text(
+                    text = "Utilisée automatiquement lors des ajouts rapides (+1) et pré-sélectionnée dans le formulaire de variante.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Sync & Cache
+            SettingsCard(title = "SYNCHRONISATION & CACHE HORS-LIGNE") {
+                Text(
+                    text = "Catalogue des cartes : ${formatTimestamp(preferences.lastCatalogSyncAt.takeIf { it > 0L })}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Dernière mise à jour des prix : ${formatTimestamp(preferences.lastPriceSyncAt.takeIf { it > 0L })}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSyncCatalog,
+                        enabled = !syncState.isSyncingCatalog,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Sync Catalogue")
+                    }
+                    Button(
+                        onClick = onSyncPrices,
+                        enabled = !syncState.isSyncingPrices,
+                        colors = ButtonDefaults.buttonColors(containerColor = HextechGold),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Actualiser Prix")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPrefetchImages,
+                    enabled = !syncState.isPrefetchingImages,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Télécharger les images de mon classeur (hors-ligne)")
+                }
+            }
+
+            // Price Source & Advanced Manual Import
+            SettingsCard(title = "SOURCE DES PRIX DE REVENTE") {
+                PriceSourceMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = selectedMode == mode,
+                        onClick = { selectedMode = mode },
+                        label = { Text(mode.label) }
+                    )
+                }
+
+                if (selectedMode == PriceSourceMode.CUSTOM_PROXY) {
+                    OutlinedTextField(
+                        value = proxyUrl,
+                        onValueChange = { proxyUrl = it },
+                        label = { Text("URL HTTPS du proxy (ex. https://api.mondomaine.com)") },
+                        isError = proxyUrlError != null,
+                        supportingText = proxyUrlError?.let { err -> { Text(err) } },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = proxyApiKey,
+                        onValueChange = { proxyApiKey = it },
+                        label = { Text("Clé API x-api-key (chiffrée via Android Keystore)") },
+                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false
+                        ),
+                        trailingIcon = {
+                            IconButton(onClick = { showApiKey = !showApiKey }) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (showApiKey) R.drawable.ic_visibility_off else R.drawable.ic_visibility
+                                    ),
+                                    contentDescription = if (showApiKey) "Masquer la clé API" else "Afficher la clé API"
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = "Récupère gratuitement les cours quotidiens TCGplayer (Catégorie 89 - Riftbound) sans aucune clé API.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = { onSavePriceSource(selectedMode, proxyUrl, proxyApiKey) },
+                    enabled = proxyUrlError == null,
+                    colors = ButtonDefaults.buttonColors(containerColor = RunicTeal),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Enregistrer la source")
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAdvancedImport = !showAdvancedImport }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Avancé : import manuel de cotations",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HextechGold
+                    )
+                    TextButton(onClick = { showAdvancedImport = !showAdvancedImport }) {
+                        Text(if (showAdvancedImport) "Masquer" else "Afficher")
+                    }
+                }
+
+                if (showAdvancedImport) {
+                    OutlinedButton(
+                        onClick = { importPriceSnapshotLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Importer un relevé de prix (.json)")
+                    }
+                    Text(
+                        text = "Compatible avec les exports JSON au format proxy (frais de port inclus, annonces actives et dernière vente ; limite 5 Mo, UTF-8 / UTF-16).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Backup
+            SettingsCard(title = "SAUVEGARDE DE LA COLLECTION") {
+                Text(
+                    text = "Exportez ou restaurez votre classeur et vos decks au format JSON (fichier local, limite 5 Mo).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("riftbound_vault_backup.json") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Exporter JSON")
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Importer JSON")
+                    }
+                }
+            }
+
+            // Legal (Riot Games Legal Jibber Jabber + Third-Party Attributions)
+            SettingsCard(title = "MENTIONS LÉGALES & SOURCES") {
+                Text(
+                    text = "Riftbound Vault a été créé conformément à la politique « Legal Jibber Jabber » de Riot Games en utilisant des éléments appartenant à Riot Games. Riot Games ne cautionne ni ne sponsorise ce projet. League of Legends, Riftbound et Riot Games sont des marques déposées de Riot Games, Inc.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Données de catalogue, cours de marché et taux de change issus de Riftcodex, TCGCSV (TCGplayer) et Frankfurter (BCE).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = HextechGold,
+                modifier = Modifier.semantics { heading() }
+            )
+            content()
+        }
+    }
+}

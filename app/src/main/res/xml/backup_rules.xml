@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="proxy_api_key.enc" />
+    <exclude domain="sharedpref" path="riftbound_secrets.xml" />
+</full-backup-content>

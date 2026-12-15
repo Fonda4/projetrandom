@@ -1,0 +1,111 @@
+package com.riftbound.vault.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.riftbound.vault.data.local.dao.CatalogDao
+import com.riftbound.vault.data.local.dao.CollectionDao
+import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.PriceDao
+import com.riftbound.vault.data.local.entity.CardEntity
+import com.riftbound.vault.data.local.entity.CardPriceEntity
+import com.riftbound.vault.data.local.entity.CardSetEntity
+import com.riftbound.vault.data.local.entity.DeckCardEntity
+import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.OwnedCardEntity
+
+@Database(
+    entities = [
+        CardSetEntity::class,
+        CardEntity::class,
+        OwnedCardEntity::class,
+        CardPriceEntity::class,
+        DeckEntity::class,
+        DeckCardEntity::class
+    ],
+    version = 4,
+    exportSchema = true
+)
+abstract class RiftboundDatabase : RoomDatabase() {
+    abstract fun catalogDao(): CatalogDao
+    abstract fun collectionDao(): CollectionDao
+    abstract fun priceDao(): PriceDao
+    abstract fun deckDao(): DeckDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `decks` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `isGeneral` INTEGER NOT NULL,
+                        `uniqueByCardName` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `deck_cards` (
+                        `deckId` TEXT NOT NULL,
+                        `cardId` TEXT NOT NULL,
+                        `cardCleanName` TEXT NOT NULL,
+                        `addedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`deckId`, `cardId`),
+                        FOREIGN KEY(`deckId`) REFERENCES `decks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deck_cards_deckId` ON `deck_cards` (`deckId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deck_cards_cardId` ON `deck_cards` (`cardId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deck_cards_deckId_cardCleanName` ON `deck_cards` (`deckId`, `cardCleanName`)")
+                val now = System.currentTimeMillis()
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `decks` (`id`, `name`, `description`, `isGeneral`, `uniqueByCardName`, `createdAt`, `updatedAt`)
+                    VALUES ('${DeckEntity.GENERAL_DECK_ID}', 'Deck Général (Toutes les cartes)', 'Vue complète de toutes les cartes et exclusives disponibles.', 1, 0, $now, $now)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `card_prices` ADD COLUMN `lowestWithShipping` REAL")
+                db.execSQL("ALTER TABLE `card_prices` ADD COLUMN `listingsCount` INTEGER")
+                db.execSQL("ALTER TABLE `card_prices` ADD COLUMN `lastSalePrice` REAL")
+                db.execSQL("ALTER TABLE `card_prices` ADD COLUMN `lastSaleDate` TEXT")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `owned_cards` ADD COLUMN `purchaseCurrency` TEXT NOT NULL DEFAULT 'EUR'")
+                db.execSQL("DROP INDEX IF EXISTS `index_owned_cards_cardId`")
+                db.execSQL("DROP INDEX IF EXISTS `index_card_prices_cardId`")
+                db.execSQL("DROP INDEX IF EXISTS `index_deck_cards_deckId`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_setId_collectorNumber_name` ON `cards` (`setId`, `collectorNumber`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_prices_source` ON `card_prices` (`source`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deck_cards_deckId_addedAt` ON `deck_cards` (`deckId`, `addedAt`)")
+            }
+        }
+
+        fun create(context: Context): RiftboundDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                RiftboundDatabase::class.java,
+                "riftbound_vault.db"
+            )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .build()
+    }
+}

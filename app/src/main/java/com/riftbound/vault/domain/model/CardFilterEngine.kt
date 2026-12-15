@@ -1,0 +1,328 @@
+package com.riftbound.vault.domain.model
+
+import java.util.Locale
+
+/**
+ * Multi-criteria filter & sort state shared across Collection, Catalog, and General Deck views.
+ * Lives in the domain layer so [CardFilterEngine] has zero dependency on UI/ViewModel packages.
+ */
+data class CatalogFilterState(
+    val searchQuery: String = "",
+    val selectedSetIds: Set<String> = emptySet(),
+    val selectedDomains: Set<String> = emptySet(),
+    val selectedRarities: Set<String> = emptySet(),
+    val selectedCardTypes: Set<String> = emptySet(),
+    val selectedEnergies: Set<Int> = emptySet(), // 0..6 exact, 7 represents 7+
+    val onlyFoilOrSpecial: Boolean = false,
+    val onlyPriced: Boolean = false,
+    val ownershipFilter: OwnershipFilter = OwnershipFilter.ALL,
+    val sortOption: CollectionSortOption = CollectionSortOption.VALUE_DESC
+) {
+    fun toggleSet(setId: String): CatalogFilterState =
+        copy(selectedSetIds = selectedSetIds.toggleCaseInsensitive(setId))
+
+    fun toggleDomain(domain: String): CatalogFilterState =
+        copy(selectedDomains = selectedDomains.toggleCaseInsensitive(domain))
+
+    fun toggleRarity(rarity: String): CatalogFilterState =
+        copy(selectedRarities = selectedRarities.toggleCaseInsensitive(rarity))
+
+    fun toggleCardType(cardType: String): CatalogFilterState =
+        copy(selectedCardTypes = selectedCardTypes.toggleCaseInsensitive(cardType))
+
+    fun toggleEnergy(bucket: Int): CatalogFilterState {
+        val clamped = bucket.coerceIn(0, 7)
+        return copy(
+            selectedEnergies = if (clamped in selectedEnergies) {
+                selectedEnergies - clamped
+            } else {
+                selectedEnergies + clamped
+            }
+        )
+    }
+
+    fun clearCriteria(keepSearchQuery: Boolean = false): CatalogFilterState = copy(
+        searchQuery = if (keepSearchQuery) searchQuery else "",
+        selectedSetIds = emptySet(),
+        selectedDomains = emptySet(),
+        selectedRarities = emptySet(),
+        selectedCardTypes = emptySet(),
+        selectedEnergies = emptySet(),
+        onlyFoilOrSpecial = false,
+        onlyPriced = false,
+        ownershipFilter = OwnershipFilter.ALL
+    )
+
+    companion object {
+        private fun Set<String>.toggleCaseInsensitive(target: String): Set<String> {
+            val existing = firstOrNull { it.equals(target, ignoreCase = true) }
+            return if (existing != null) this - existing else this + target
+        }
+    }
+}
+
+/**
+ * Pure filtering and sorting engine shared across Collection, Catalog, General Deck,
+ * and Deck Card Picker screens so every view applies identical search & sort behavior.
+ * Pre-computes lowercase lookup sets and sort keys once per item to keep 1,700+ card passes O(N + M log M)
+ * with minimal allocations and deterministic tie-breaking.
+ */
+object CardFilterEngine {
+
+    val CANONICAL_CARD_TYPES: List<String> = listOf(
+        "Legend",
+        "Champion",
+        "Unit",
+        "Spell",
+        "Gear",
+        "Rune",
+        "Battlefield"
+    )
+
+    fun normalizedCardType(card: RiftCard): String {
+        val type = card.cardType.trim().lowercase(Locale.ROOT)
+        val supertype = card.supertype?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return when {
+            type.contains("legend") -> "Legend"
+            type.contains("battlefield") -> "Battlefield"
+            type.contains("rune") -> "Rune"
+            supertype.contains("champion") || type.contains("champion") -> "Champion"
+            type.contains("unit") -> "Unit"
+            type.contains("spell") -> "Spell"
+            type.contains("gear") -> "Gear"
+            else -> card.cardType.trim().ifBlank { "Autre" }
+        }
+    }
+
+    fun apply(
+        source: List<CardWithCollection>,
+        filter: CatalogFilterState,
+        isCollectionView: Boolean
+    ): List<CardWithCollection> {
+        val query = filter.searchQuery.trim()
+        val setLookup = filter.selectedSetIds.toLowerRootSet()
+        val domainLookup = filter.selectedDomains.toLowerRootSet()
+        val rarityLookup = filter.selectedRarities.toLowerRootSet()
+        val typeLookup = filter.selectedCardTypes.toLowerRootSet()
+
+        val filtered = source.filter { item ->
+            val card = item.card
+
+            val matchesQuery = if (query.isEmpty()) {
+                true
+            } else {
+                card.name.contains(query, ignoreCase = true) ||
+                    card.cleanName.contains(query, ignoreCase = true) ||
+                    card.riftboundId.contains(query, ignoreCase = true) ||
+                    card.displayNumber.contains(query, ignoreCase = true) ||
+                    card.cardType.contains(query, ignoreCase = true) ||
+                    (card.rulesPlain?.contains(query, ignoreCase = true) == true) ||
+                    card.tags.any { it.contains(query, ignoreCase = true) }
+            }
+
+            val matchesSet = setLookup.isEmpty() ||
+                card.setId.lowercase(Locale.ROOT) in setLookup
+
+            val matchesDomain = domainLookup.isEmpty() ||
+                card.domains.any { it.lowercase(Locale.ROOT) in domainLookup }
+
+            val matchesRarity = rarityLookup.isEmpty() ||
+                card.rarity.lowercase(Locale.ROOT) in rarityLookup
+
+            val matchesType = typeLookup.isEmpty() ||
+                normalizedCardType(card).lowercase(Locale.ROOT) in typeLookup
+
+            val matchesEnergy = filter.selectedEnergies.isEmpty() || run {
+                val e = card.energy
+                e != null && e >= 0 && e.coerceAtMost(7) in filter.selectedEnergies
+            }
+
+            val matchesSpecial = !filter.onlyFoilOrSpecial ||
+                item.hasFoil ||
+                card.isAlternateArt ||
+                card.isOvernumbered ||
+                card.isSignature
+
+            val matchesPriced = !filter.onlyPriced || run {
+                val price = if (isCollectionView && item.totalQuantity > 0) {
+                    item.primaryOwnedValuation.unitPriceInDisplayCurrency
+                } else {
+                    item.catalogUnitPrice.unitPriceInDisplayCurrency
+                }
+                price != null && price > 0.0
+            }
+
+            val matchesOwnership = when (filter.ownershipFilter) {
+                OwnershipFilter.ALL -> true
+                OwnershipFilter.OWNED -> item.totalQuantity > 0
+                OwnershipFilter.MISSING -> item.totalQuantity == 0
+            }
+
+            matchesQuery &&
+                matchesSet &&
+                matchesDomain &&
+                matchesRarity &&
+                matchesType &&
+                matchesEnergy &&
+                matchesSpecial &&
+                matchesPriced &&
+                matchesOwnership
+        }
+
+        if (filtered.size <= 1) return filtered
+
+        // Pre-compute sort keys once per item (Schwartzian transform) to avoid O(N log N) allocations & repeated lazy valuations
+        return when (filter.sortOption) {
+            CollectionSortOption.VALUE_DESC -> {
+                filtered
+                    .map { item ->
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            doubleKey = valuationForSort(item, isCollectionView) ?: Double.NEGATIVE_INFINITY
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<SortEntry> { it.doubleKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.VALUE_ASC -> {
+                filtered
+                    .map { item ->
+                        val v = valuationForSort(item, isCollectionView)
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            doubleKey = v ?: Double.POSITIVE_INFINITY,
+                            flagKey = v == null
+                        )
+                    }
+                    .sortedWith(
+                        compareBy<SortEntry> { it.flagKey }
+                            .thenBy { it.doubleKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.ENERGY_ASC -> {
+                filtered
+                    .map { item ->
+                        val e = item.card.energy
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            longKey = (e ?: Int.MAX_VALUE).toLong(),
+                            flagKey = e == null
+                        )
+                    }
+                    .sortedWith(
+                        compareBy<SortEntry> { it.flagKey }
+                            .thenBy { it.longKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.QUANTITY_DESC -> {
+                filtered
+                    .map { item ->
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            longKey = item.totalQuantity.toLong()
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<SortEntry> { it.longKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.NAME_ASC -> {
+                filtered
+                    .map { item ->
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT)
+                        )
+                    }
+                    .sortedWith(compareBy<SortEntry> { it.nameKey }.thenBy { it.item.card.id })
+                    .map { it.item }
+            }
+            CollectionSortOption.SET_NUMBER -> {
+                filtered
+                    .map { item ->
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            stringKey = item.card.setId.lowercase(Locale.ROOT),
+                            longKey = item.card.collectorNumber.toLong()
+                        )
+                    }
+                    .sortedWith(
+                        compareBy<SortEntry> { it.stringKey }
+                            .thenBy { it.longKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+            CollectionSortOption.RECENTLY_ADDED -> {
+                filtered
+                    .map { item ->
+                        SortEntry(
+                            item = item,
+                            nameKey = item.card.name.lowercase(Locale.ROOT),
+                            longKey = item.ownedCopies.maxOfOrNull { it.updatedAt } ?: 0L
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<SortEntry> { it.longKey }
+                            .thenBy { it.nameKey }
+                            .thenBy { it.item.card.id }
+                    )
+                    .map { it.item }
+            }
+        }
+    }
+
+    private class SortEntry(
+        val item: CardWithCollection,
+        val nameKey: String,
+        val stringKey: String = "",
+        val longKey: Long = 0L,
+        val doubleKey: Double = 0.0,
+        val flagKey: Boolean = false
+    )
+
+    private fun Set<String>.toLowerRootSet(): Set<String> {
+        if (isEmpty()) return emptySet()
+        val out = HashSet<String>(size * 2)
+        for (entry in this) {
+            out.add(entry.lowercase(Locale.ROOT))
+        }
+        return out
+    }
+
+    private fun valuationForSort(item: CardWithCollection, isCollectionView: Boolean): Double? =
+        if (isCollectionView) {
+            item.primaryOwnedValuation.totalValueInDisplayCurrency
+        } else {
+            item.catalogUnitPrice.unitPriceInDisplayCurrency
+        }
+
+    fun activeFilterCount(filter: CatalogFilterState): Int =
+        filter.selectedSetIds.size +
+            filter.selectedDomains.size +
+            filter.selectedRarities.size +
+            filter.selectedCardTypes.size +
+            filter.selectedEnergies.size +
+            (if (filter.onlyFoilOrSpecial) 1 else 0) +
+            (if (filter.onlyPriced) 1 else 0) +
+            (if (filter.ownershipFilter != OwnershipFilter.ALL) 1 else 0)
+}

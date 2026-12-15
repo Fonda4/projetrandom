@@ -1,0 +1,60 @@
+package com.riftbound.vault.di
+
+import android.content.Context
+import androidx.room.withTransaction
+import coil3.ImageLoader
+import com.riftbound.vault.data.image.CardImageLoaderFactory
+import com.riftbound.vault.data.image.CardImagePrefetcher
+import com.riftbound.vault.data.local.RiftboundDatabase
+import com.riftbound.vault.data.local.UserPreferencesRepository
+import com.riftbound.vault.data.remote.ExchangeRateDataSource
+import com.riftbound.vault.data.remote.HttpClientHelper
+import com.riftbound.vault.data.remote.HybridCatalogDataSource
+import com.riftbound.vault.data.remote.RiftcodexCatalogDataSource
+import com.riftbound.vault.data.remote.TcgcsvPriceDataSource
+import com.riftbound.vault.data.repository.CollectionRepository
+
+class AppContainer(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    val database: RiftboundDatabase by lazy {
+        RiftboundDatabase.create(appContext)
+    }
+
+    val httpClientHelper: HttpClientHelper by lazy {
+        HttpClientHelper()
+    }
+
+    val imageLoader: ImageLoader by lazy {
+        CardImageLoaderFactory.create(appContext, httpClientHelper.client)
+    }
+
+    val imagePrefetcher: CardImagePrefetcher by lazy {
+        CardImagePrefetcher(appContext, imageLoader)
+    }
+
+    val preferencesRepository: UserPreferencesRepository by lazy {
+        UserPreferencesRepository(appContext)
+    }
+
+    val collectionRepository: CollectionRepository by lazy {
+        val riftcodex = RiftcodexCatalogDataSource(httpClientHelper)
+        val hybridCatalog = HybridCatalogDataSource(
+            primary = riftcodex,
+            http = httpClientHelper
+        )
+        CollectionRepository(
+            catalogDao = database.catalogDao(),
+            collectionDao = database.collectionDao(),
+            priceDao = database.priceDao(),
+            deckDao = database.deckDao(),
+            prefsRepo = preferencesRepository,
+            catalogDataSource = hybridCatalog,
+            tcgcsvPriceDataSource = TcgcsvPriceDataSource(httpClientHelper),
+            http = httpClientHelper,
+            exchangeRateProvider = ExchangeRateDataSource(httpClientHelper),
+            transactionRunner = { block -> database.withTransaction { block() } }
+        )
+    }
+}

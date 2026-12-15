@@ -1,0 +1,64 @@
+# ==========================================
+# Agents IA & Skills / Workspaces locaux
+# ==========================================
+.agents/
+.agent/
+.gemini/
+.claude/
+.codex/
+.cursor/
+.windsurf/
+.aider*
+scratch/
+
+# ==========================================
+# Gradle / Kotlin / Android Build & Caches
+# ==========================================
+.gradle/
+.kotlin/
+build/
+*/build/
+.cxx/
+.externalNativeBuild/
+.navigation/
+captures/
+app/release/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.hprof
+*.log
+
+# Garder le Gradle Wrapper versionné
+!gradle/wrapper/gradle-wrapper.jar
+
+# ==========================================
+# Configuration locale & Secrets
+# ==========================================
+local.properties
+*.jks
+*.keystore
+.env
+.env.*
+
+# ==========================================
+# IDE & Système d'exploitation
+# ==========================================
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# ==========================================
+# Node / Scripts / Captures temporaires
+# ==========================================
+node_modules/
+npm-debug.log*
+.playwright/
+cdp_*.json

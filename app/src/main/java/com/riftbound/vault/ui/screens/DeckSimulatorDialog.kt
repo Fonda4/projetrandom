@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +98,7 @@ internal fun DeckSimulatorDialog(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedForMulligan = if (marked) {
@@ -100,6 +106,10 @@ internal fun DeckSimulatorDialog(
                                         } else {
                                             selectedForMulligan + idx
                                         }
+                                    }
+                                    .semantics {
+                                        selected = marked
+                                        toggleableState = if (marked) ToggleableState.On else ToggleableState.Off
                                     }
                             ) {
                                 Column(

@@ -4,7 +4,10 @@ import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
 import com.riftbound.vault.data.local.dao.FavoriteDao
+import com.riftbound.vault.data.local.dao.ExhibitionDao
 import com.riftbound.vault.data.local.entity.DeckEntity
+import com.riftbound.vault.data.local.entity.ExhibitionCardEntity
+import com.riftbound.vault.data.local.entity.ExhibitionEntity
 import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
 import com.riftbound.vault.data.local.toDomain
@@ -24,59 +27,85 @@ internal class CollectionBackupManager(
     private val deckDao: DeckDao,
     private val json: Json,
     private val transactionRunner: suspend (suspend () -> Unit) -> Unit,
+    private val exhibitionDao: ExhibitionDao,
     private val favoriteDao: FavoriteDao? = null
 ) {
-    suspend fun exportCollectionJson(): String {
-        val owned = collectionDao.getAllOwned()
-        val cardsById = catalogDao.getAllCards().associateBy { it.id }
-        val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
-        val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
-        val favorites = favoriteDao?.getAllFavorites().orEmpty()
+    private val exportJson: Json = Json(json) { encodeDefaults = true }
 
-        val backup = CollectionBackupDto(
-            formatVersion = 3,
-            exportedAt = System.currentTimeMillis(),
-            items = owned.map { entity ->
-                CollectionBackupItemDto(
-                    cardId = entity.cardId,
-                    riftboundId = cardsById[entity.cardId]?.riftboundId.orEmpty(),
-                    printing = entity.printing,
-                    condition = entity.condition,
-                    language = entity.language,
-                    quantity = entity.quantity,
-                    purchasePrice = entity.purchasePrice,
-                    purchaseCurrency = entity.purchaseCurrency
-                )
-            },
-            decks = specializedDecks.map { deck ->
-                val links = deckLinksByDeck[deck.id].orEmpty()
-                DeckBackupDto(
-                    id = deck.id,
-                    name = deck.name,
-                    description = deck.description,
-                    uniqueByCardName = deck.uniqueByCardName,
-                    deckFormat = deck.deckFormat,
-                    cardIds = links.map { it.cardId },
-                    riftboundIds = links.map { cardsById[it.cardId]?.riftboundId.orEmpty() },
-                    entries = links.map { link ->
-                        DeckCardBackupDto(
-                            cardId = link.cardId,
-                            riftboundId = cardsById[link.cardId]?.riftboundId.orEmpty(),
-                            quantity = link.quantity,
-                            zone = link.zone
-                        )
-                    }
-                )
-            },
-            favoriteCardIds = favorites.map { it.cardId },
-            favoriteRiftboundIds = favorites.map { cardsById[it.cardId]?.riftboundId.orEmpty() }
-        )
-        return json.encodeToString(backup)
+    suspend fun exportCollectionJson(): String {
+        var backup: CollectionBackupDto? = null
+        transactionRunner {
+            val owned = collectionDao.getAllOwned()
+            val cardsById = catalogDao.getAllCards().associateBy { it.id }
+            val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
+            val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
+            val favorites = favoriteDao?.getAllFavorites().orEmpty()
+            val exhibitions = exhibitionDao.getAllExhibitions()
+            val exhibitionLinksByExhibition = exhibitionDao.getAllExhibitionCards()
+                .groupBy { it.exhibitionId }
+
+            backup = CollectionBackupDto(
+                formatVersion = 4,
+                exportedAt = System.currentTimeMillis(),
+                items = owned.map { entity ->
+                    CollectionBackupItemDto(
+                        cardId = entity.cardId,
+                        riftboundId = cardsById[entity.cardId]?.riftboundId.orEmpty(),
+                        printing = entity.printing,
+                        condition = entity.condition,
+                        language = entity.language,
+                        quantity = entity.quantity,
+                        purchasePrice = entity.purchasePrice,
+                        purchaseCurrency = entity.purchaseCurrency
+                    )
+                },
+                decks = specializedDecks.map { deck ->
+                    val links = deckLinksByDeck[deck.id].orEmpty()
+                    DeckBackupDto(
+                        id = deck.id,
+                        name = deck.name,
+                        description = deck.description,
+                        uniqueByCardName = deck.uniqueByCardName,
+                        deckFormat = deck.deckFormat,
+                        cardIds = links.map { it.cardId },
+                        riftboundIds = links.map { cardsById[it.cardId]?.riftboundId.orEmpty() },
+                        entries = links.map { link ->
+                            DeckCardBackupDto(
+                                cardId = link.cardId,
+                                riftboundId = cardsById[link.cardId]?.riftboundId.orEmpty(),
+                                quantity = link.quantity,
+                                zone = link.zone
+                            )
+                        }
+                    )
+                },
+                favoriteCardIds = favorites.map { it.cardId },
+                favoriteRiftboundIds = favorites.map { cardsById[it.cardId]?.riftboundId.orEmpty() },
+                exhibitions = exhibitions.map { exhibition ->
+                    val links = exhibitionLinksByExhibition[exhibition.id].orEmpty().sortedBy { it.position }
+                    val cardIds = links.map { it.cardId }
+                    ExhibitionBackupDto(
+                        id = exhibition.id,
+                        title = exhibition.title,
+                        description = exhibition.description,
+                        coverCardId = exhibition.coverCardId,
+                        coverRiftboundId = exhibition.coverCardId?.let { cardsById[it] }?.riftboundId.orEmpty(),
+                        cardIds = cardIds,
+                        riftboundIds = cardIds.map { cardsById[it]?.riftboundId.orEmpty() },
+                        createdAt = exhibition.createdAt,
+                        updatedAt = exhibition.updatedAt
+                    )
+                }
+            )
+        }
+        return exportJson.encodeToString(requireNotNull(backup))
     }
 
     suspend fun importCollectionJson(rawJson: String, replaceExisting: Boolean): Int {
-        deckDao.ensureGeneralDeckExists()
         val backup = json.decodeFromString<CollectionBackupDto>(rawJson.stripJsonBom())
+        require(backup.formatVersion in 1..4) {
+            "Version de sauvegarde non prise en charge : ${backup.formatVersion}."
+        }
         val allCards = catalogDao.getAllCards()
         if (replaceExisting && allCards.isEmpty()) {
             throw IllegalStateException("Synchronisez d'abord le catalogue avant un import en mode remplacement.")
@@ -140,7 +169,7 @@ internal class CollectionBackupManager(
                         ?: continue
                     val domain = resolved.toDomain()
                     deckIdPairs.add(resolved.id to domain.baseCardName)
-                    quantities.add(entryDto.quantity.coerceIn(1, 99))
+                    quantities.add(entryDto.quantity.coerceIn(1, CollectionRepository.MAX_QUANTITY))
                     zones.add(DeckZone.fromId(entryDto.zone).id)
                 }
             } else {
@@ -169,11 +198,51 @@ internal class CollectionBackupManager(
             )
         }.distinctBy { it.cardId }
 
+        val exhibitionDtos = backup.exhibitions.orEmpty()
+        val preparedExhibitions = exhibitionDtos.mapNotNull { exhibitionDto ->
+            if (exhibitionDto.cardIds.isEmpty()) return@mapNotNull null
+            val rawId = exhibitionDto.id.trim()
+            val exhibitionId = rawId.takeIf {
+                it.isNotBlank() && CollectionRepository.SAFE_DECK_ID_REGEX.matches(it)
+            } ?: UUID.randomUUID().toString()
+            val resolvedCards = exhibitionDto.cardIds.mapIndexed { index, cardId ->
+                val fallbackRid = exhibitionDto.riftboundIds.getOrNull(index).orEmpty()
+                byId[cardId]
+                    ?: fallbackRid.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                    ?: throw IllegalArgumentException(
+                        "Une carte de l'exposition « ${exhibitionDto.title} » est introuvable."
+                    )
+            }.distinctBy { it.id }
+            if (resolvedCards.isEmpty()) return@mapNotNull null
+            val resolvedCardIds = resolvedCards.map { it.id }.toSet()
+            val coverCard = exhibitionDto.coverCardId?.let { byId[it] }
+                ?: exhibitionDto.coverRiftboundId.takeIf { it.isNotBlank() }?.let {
+                    byRiftboundId[it.uppercase()]
+                }
+            val entity = ExhibitionEntity(
+                id = exhibitionId,
+                title = exhibitionDto.title.trim()
+                    .take(ExhibitionRepository.MAX_TITLE_LENGTH)
+                    .ifBlank { "Exposition importée" },
+                description = exhibitionDto.description.trim().take(ExhibitionRepository.MAX_DESCRIPTION_LENGTH),
+                coverCardId = coverCard?.id?.takeIf { it in resolvedCardIds } ?: resolvedCards.first().id,
+                createdAt = exhibitionDto.createdAt.takeIf { it > 0L } ?: now,
+                updatedAt = exhibitionDto.updatedAt.takeIf { it > 0L } ?: now
+            )
+            entity to resolvedCards.mapIndexed { index, card ->
+                ExhibitionCardEntity(exhibitionId, card.id, index)
+            }
+        }
+
         transactionRunner {
+            deckDao.ensureGeneralDeckExists()
             if (replaceExisting) {
                 collectionDao.clearAllOwned()
                 deckDao.clearAllSpecializedDecks()
                 favoriteDao?.clearAllFavorites()
+            }
+            if (replaceExisting && backup.formatVersion >= 4 && backup.exhibitions != null) {
+                exhibitionDao.deleteAllExhibitions()
             }
             if (validEntities.isNotEmpty()) {
                 collectionDao.upsertOwnedAll(validEntities)
@@ -192,6 +261,10 @@ internal class CollectionBackupManager(
                         nowMs = now
                     )
                 }
+            }
+            preparedExhibitions.forEach { (exhibitionEntity, links) ->
+                exhibitionDao.upsertExhibition(exhibitionEntity)
+                exhibitionDao.replaceExhibitionCards(exhibitionEntity.id, links)
             }
         }
 

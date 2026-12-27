@@ -4,12 +4,13 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class CollectionBackupDto(
-    val formatVersion: Int = 3,
+    val formatVersion: Int = 4,
     val exportedAt: Long,
     val items: List<CollectionBackupItemDto> = emptyList(),
     val decks: List<DeckBackupDto> = emptyList(),
     val favoriteCardIds: List<String> = emptyList(),
-    val favoriteRiftboundIds: List<String> = emptyList()
+    val favoriteRiftboundIds: List<String> = emptyList(),
+    val exhibitions: List<ExhibitionBackupDto>? = null
 )
 
 @Serializable
@@ -42,4 +43,17 @@ data class DeckCardBackupDto(
     val riftboundId: String = "",
     val quantity: Int = 1,
     val zone: String = "MAIN"
+)
+
+@Serializable
+data class ExhibitionBackupDto(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val coverCardId: String? = null,
+    val coverRiftboundId: String = "",
+    val cardIds: List<String> = emptyList(),
+    val riftboundIds: List<String> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
 )

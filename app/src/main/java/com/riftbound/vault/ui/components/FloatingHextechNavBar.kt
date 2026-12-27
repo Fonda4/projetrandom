@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,9 +114,14 @@ fun FloatingHextechNavBar(
                     .fillMaxSize()
                     .padding(4.dp)
             ) {
+                val layoutDirection = LocalLayoutDirection.current
                 val tabWidth = if (tabs.isNotEmpty()) maxWidth / tabs.size else maxWidth
                 val indicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex,
+                    targetValue = if (layoutDirection == LayoutDirection.Rtl) {
+                        tabWidth * (tabs.size - 1 - selectedIndex)
+                    } else {
+                        tabWidth * selectedIndex
+                    },
                     animationSpec = spring(
                         dampingRatio = 0.78f,
                         stiffness = Spring.StiffnessMedium

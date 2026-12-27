@@ -5,14 +5,17 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
+import okhttp3.Cache
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
@@ -139,6 +142,13 @@ class HttpClientHelper(
         const val USER_AGENT = "RiftboundVault/2.0 (Android; PersonalCollectionTracker)"
         const val MAX_RESPONSE_BYTES = 15 * 1024 * 1024 // 15 MiB
 
+        /**
+         * Crée un HttpClientHelper avec cache HTTP activé.
+         * @param cacheDir Répertoire pour le cache HTTP (genéralement context.cacheDir)
+         */
+        fun create(cacheDir: File): HttpClientHelper =
+            HttpClientHelper(defaultOkHttpClient(cacheDir))
+
         fun sanitizeUrlForError(rawUrl: String): String {
             val parsed = rawUrl.toHttpUrlOrNull() ?: return rawUrl.substringBefore('?')
             return parsed.newBuilder()
@@ -150,11 +160,53 @@ class HttpClientHelper(
                 .toString()
         }
 
-        fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
-            .build()
+        fun defaultOkHttpClient(cacheDir: File? = null): OkHttpClient {
+            val builder = OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(45, TimeUnit.SECONDS)
+
+            // Add HTTP cache for GET JSON responses (50 Mo max)
+            if (cacheDir != null) {
+                val cache = Cache(File(cacheDir, "http_cache"), 50 * 1024 * 1024L)
+                builder.cache(cache)
+            }
+
+            // Add exponential backoff retry interceptor for transient errors
+            builder.addInterceptor(RetryInterceptor())
+
+            return builder.build()
+        }
+
+        /**
+         * Interceptor that retries transient HTTP errors (408, 429, 503, 504) with exponential backoff.
+         * Max 3 retries with delays of 1s, 2s, 4s.
+         */
+        private class RetryInterceptor : Interceptor {
+            override fun intercept(chain: Interceptor.Chain): Response {
+                val request = chain.request()
+                var response = chain.proceed(request)
+                var retryCount = 0
+                val maxRetries = 3
+
+                while (isRetriable(response.code) && retryCount < maxRetries) {
+                    response.close()
+                    val delayMs = (1 shl retryCount) * 1000L // 1s, 2s, 4s
+                    try {
+                        Thread.sleep(delayMs)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw IOException("Retry interrupted", e)
+                    }
+                    response = chain.proceed(request)
+                    retryCount++
+                }
+                return response
+            }
+
+            private fun isRetriable(code: Int): Boolean =
+                code == 408 || code == 429 || code == 503 || code == 504
+        }
     }
 }

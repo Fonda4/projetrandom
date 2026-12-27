@@ -20,6 +20,20 @@ interface CatalogDao {
     @Query("SELECT * FROM cards ORDER BY setId ASC, collectorNumber ASC, name ASC")
     fun observeAllCards(): Flow<List<CardEntity>>
 
+    /**
+     * Récupère une page de cartes avec pagination.
+     * @param limit Nombre maximum de cartes à retourner
+     * @param offset Nombre de cartes à sauter
+     */
+    @Query("SELECT * FROM cards ORDER BY setId ASC, collectorNumber ASC, name ASC LIMIT :limit OFFSET :offset")
+    suspend fun getCardsPage(limit: Int, offset: Int): List<CardEntity>
+
+    /**
+     * Observe une page de cartes avec pagination.
+     */
+    @Query("SELECT * FROM cards ORDER BY setId ASC, collectorNumber ASC, name ASC LIMIT :limit OFFSET :offset")
+    fun observeCardsPage(limit: Int, offset: Int): Flow<List<CardEntity>>
+
     @Query(
         """
         SELECT * FROM cards

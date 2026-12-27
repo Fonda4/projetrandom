@@ -15,6 +15,7 @@ import com.riftbound.vault.data.remote.NetworkMonitor
 import com.riftbound.vault.data.remote.RiftcodexCatalogDataSource
 import com.riftbound.vault.data.remote.TcgcsvPriceDataSource
 import com.riftbound.vault.data.repository.CollectionRepository
+import com.riftbound.vault.data.repository.ExhibitionRepository
 
 class AppContainer(context: Context) {
 
@@ -25,7 +26,7 @@ class AppContainer(context: Context) {
     }
 
     val httpClientHelper: HttpClientHelper by lazy {
-        HttpClientHelper()
+        HttpClientHelper.create(appContext.cacheDir)
     }
 
     val networkMonitor: NetworkMonitor by lazy {
@@ -60,6 +61,15 @@ class AppContainer(context: Context) {
         UserPreferencesRepository(appContext)
     }
 
+    val exhibitionRepository: ExhibitionRepository by lazy {
+        ExhibitionRepository(
+            exhibitionDao = database.exhibitionDao(),
+            catalogDao = database.catalogDao(),
+            collectionDao = database.collectionDao(),
+            transactionRunner = { block -> database.withTransaction { block() } }
+        )
+    }
+
     val collectionRepository: CollectionRepository by lazy {
         val riftcodex = RiftcodexCatalogDataSource(httpClientHelper)
         val hybridCatalog = HybridCatalogDataSource(
@@ -79,7 +89,8 @@ class AppContainer(context: Context) {
             transactionRunner = { block -> database.withTransaction { block() } },
             priceHistoryDao = database.priceHistoryDao(),
             favoriteDao = database.favoriteDao(),
-            offlineImageStore = offlineCardImageStore
+            offlineImageStore = offlineCardImageStore,
+            exhibitionDao = database.exhibitionDao()
         )
     }
 }

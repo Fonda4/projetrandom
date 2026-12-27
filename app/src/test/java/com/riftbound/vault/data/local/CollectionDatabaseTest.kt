@@ -50,6 +50,7 @@ class CollectionDatabaseTest {
 
     private lateinit var db: RiftboundDatabase
     private lateinit var context: Context
+    private val repositories = mutableListOf<CollectionRepository>()
 
     private val fakeFx = object : ExchangeRateProvider {
         override suspend fun fetchEurPerUsd(): Double = 0.90
@@ -65,26 +66,33 @@ class CollectionDatabaseTest {
 
     @After
     fun tearDown() {
+        repositories.forEach { it.close() }
+        repositories.clear()
         db.close()
     }
 
     private fun buildRepo(
         catalogDataSource: CatalogDataSource,
         priceDataSource: PriceDataSource
-    ): CollectionRepository = CollectionRepository(
-        catalogDao = db.catalogDao(),
-        collectionDao = db.collectionDao(),
-        priceDao = db.priceDao(),
-        deckDao = db.deckDao(),
-        favoriteDao = db.favoriteDao(),
-        prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
-        catalogDataSource = catalogDataSource,
-        tcgcsvPriceDataSource = priceDataSource,
-        http = HttpClientHelper(),
-        exchangeRateProvider = fakeFx,
-        transactionRunner = { block -> db.withTransaction { block() } },
-        priceHistoryDao = db.priceHistoryDao()
-    )
+    ): CollectionRepository {
+        val repository = CollectionRepository(
+            catalogDao = db.catalogDao(),
+            collectionDao = db.collectionDao(),
+            priceDao = db.priceDao(),
+            deckDao = db.deckDao(),
+            favoriteDao = db.favoriteDao(),
+            prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
+            catalogDataSource = catalogDataSource,
+            tcgcsvPriceDataSource = priceDataSource,
+            http = HttpClientHelper(),
+            exchangeRateProvider = fakeFx,
+            transactionRunner = { block -> db.withTransaction { block() } },
+            priceHistoryDao = db.priceHistoryDao(),
+            exhibitionDao = db.exhibitionDao()
+        )
+        repositories += repository
+        return repository
+    }
 
     @Test
     fun `adjustQuantity increments and deletes row when quantity reaches zero`() = runTest {
@@ -201,7 +209,7 @@ class CollectionDatabaseTest {
     }
 
     @Test
-    fun `migration 1 to 2 to 3 to 4 validates cleanly with Room`() {
+    fun `migration 1 to 7 validates cleanly with Room`() {
         val dbName = "test_full_migration_1_4.db"
         context.deleteDatabase(dbName)
 
@@ -232,14 +240,15 @@ class CollectionDatabaseTest {
         )
         helper.writableDatabase.close()
 
-        // Let Room run MIGRATION_1_2 -> MIGRATION_2_3 -> MIGRATION_3_4 -> MIGRATION_4_5 -> MIGRATION_5_6 and validate v6 schema integrity!
+        // Let Room run MIGRATION_1_2 through MIGRATION_6_7 and validate v7 schema integrity!
         val migratedDb = Room.databaseBuilder(context, RiftboundDatabase::class.java, dbName)
             .addMigrations(
                 RiftboundDatabase.MIGRATION_1_2,
                 RiftboundDatabase.MIGRATION_2_3,
                 RiftboundDatabase.MIGRATION_3_4,
                 RiftboundDatabase.MIGRATION_4_5,
-                RiftboundDatabase.MIGRATION_5_6
+                RiftboundDatabase.MIGRATION_5_6,
+                RiftboundDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -258,13 +267,26 @@ class CollectionDatabaseTest {
         assertEquals("CONSTRUCTED", deckCursor.getString(2))
         deckCursor.close()
 
-        // Verify v5 & v6 tables and primaryRegion backfill work post-migration
+        val indexCursor = migratedDb.openHelper.readableDatabase.query("PRAGMA index_list('exhibition_cards')")
+        var hasCardIdIndex = false
+        while (indexCursor.moveToNext()) {
+            val nameColumn = indexCursor.getColumnIndex("name")
+            if (nameColumn >= 0 && indexCursor.getString(nameColumn) == "index_exhibition_cards_cardId") {
+                hasCardIdIndex = true
+            }
+        }
+        indexCursor.close()
+        assertTrue(hasCardIdIndex)
+
+        // Verify v5, v6 & v7 tables and primaryRegion backfill work post-migration
         runBlocking {
             migratedDb.priceHistoryDao().observePortfolioSnapshots().first()
             assertEquals("Demacia", migratedDb.catalogDao().getCardById("c1")?.primaryRegion)
             assertEquals(1, migratedDb.catalogDao().getRepresentativeCardsForRegion("Demacia", 5).size)
             migratedDb.favoriteDao().upsertFavorite(FavoriteCardEntity("c1", 1234L))
             assertTrue(migratedDb.favoriteDao().getFavorite("c1") != null)
+            assertEquals(0, migratedDb.exhibitionDao().getAllExhibitions().size)
+            assertEquals(0, migratedDb.exhibitionDao().getAllExhibitionCards().size)
         }
 
         migratedDb.close()

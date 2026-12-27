@@ -110,15 +110,15 @@ private fun ModeToggleIconButton(
         IconButton(
             onClick = onClick,
             modifier = Modifier
-                .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
-                .size(40.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .size(48.dp)
                 .semantics { stateDescription = if (selected) "Actif" else "Inactif" }
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = label,
                 tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -33,6 +35,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -63,6 +66,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.riftbound.vault.R
 import com.riftbound.vault.di.AppContainer
+import com.riftbound.vault.domain.model.ExhibitionDetail
 import com.riftbound.vault.domain.model.OwnedCopy
 import com.riftbound.vault.ui.components.FloatingHextechNavBar
 import com.riftbound.vault.ui.components.FloatingNavTab
@@ -77,10 +81,14 @@ import com.riftbound.vault.ui.screens.CatalogScreen
 import com.riftbound.vault.ui.screens.CollectionScreen
 import com.riftbound.vault.ui.screens.DeckDetailScreen
 import com.riftbound.vault.ui.screens.DecksScreen
+import com.riftbound.vault.ui.screens.ExhibitionDetailScreen
+import com.riftbound.vault.ui.screens.ExhibitionEditorScreen
+import com.riftbound.vault.ui.screens.ExhibitionsScreen
 import com.riftbound.vault.ui.screens.SettingsScreen
 import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CardDetailViewModel
 import com.riftbound.vault.ui.viewmodel.DecksViewModel
+import com.riftbound.vault.ui.viewmodel.ExhibitionsViewModel
 import com.riftbound.vault.ui.viewmodel.MainViewModel
 import com.riftbound.vault.ui.viewmodel.UiSnackbarEvent
 import dev.chrisbanes.haze.HazeInput
@@ -88,7 +96,10 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+
+private data class ExhibitionDetailLoadState(val detail: ExhibitionDetail?)
 
 private enum class TopLevelTab(
     val route: AppRoute,
@@ -99,6 +110,7 @@ private enum class TopLevelTab(
     COLLECTION(CollectionRoute, "collection", "Classeur", R.drawable.ic_collections_bookmark),
     DECKS(DecksRoute, "decks", "Decks", R.drawable.ic_layers),
     CATALOG(CatalogRoute, "catalog", "Catalogue", R.drawable.ic_catalog_grid),
+    MUSEUM(ExhibitionsRoute, "museum", "Musée", R.drawable.ic_auto_awesome),
     SETTINGS(SettingsRoute, "settings", "Paramètres", null)
 }
 
@@ -120,6 +132,12 @@ fun RiftboundVaultApp(container: AppContainer) {
     val decksViewModel: DecksViewModel = viewModel(
         factory = DecksViewModel.Factory(container.collectionRepository)
     )
+    val exhibitionsViewModel: ExhibitionsViewModel = viewModel(
+        factory = ExhibitionsViewModel.Factory(
+            exhibitionRepository = container.exhibitionRepository,
+            collectionRepository = container.collectionRepository
+        )
+    )
     val appPrefs by mainViewModel.preferences.collectAsStateWithLifecycle()
     val appOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
     val imageStorageConfig = remember(appPrefs.imageDataSaverEnabled, container.offlineCardImageStore, appOnline) {
@@ -130,8 +148,12 @@ fun RiftboundVaultApp(container: AppContainer) {
         )
     }
 
-    LaunchedEffect(mainViewModel, decksViewModel) {
-        merge(mainViewModel.snackbarEvents, decksViewModel.snackbarEvents).collect { event ->
+    LaunchedEffect(mainViewModel, decksViewModel, exhibitionsViewModel) {
+        merge(
+            mainViewModel.snackbarEvents,
+            decksViewModel.snackbarEvents,
+            exhibitionsViewModel.snackbarEvents
+        ).collect { event ->
             showAppSnackbar(snackbarHostState, event) { copy ->
                 mainViewModel.restoreOwnedCopy(copy)
             }
@@ -161,6 +183,18 @@ fun RiftboundVaultApp(container: AppContainer) {
     fun navigateToTabKey(routeKey: String) {
         val target = TopLevelTab.entries.firstOrNull { it.routeKey == routeKey } ?: return
         navigateToTab(target.route)
+    }
+
+    fun goBackOrMuseums() {
+        if (!navController.popBackStack()) {
+            navController.navigate(ExhibitionsRoute) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
     }
 
     val density = LocalDensity.current
@@ -223,6 +257,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                             TopLevelTab.COLLECTION -> "Riftbound Vault"
                                             TopLevelTab.DECKS -> "Mes Decks"
                                             TopLevelTab.CATALOG -> "Catalogue Riftbound"
+                                            TopLevelTab.MUSEUM -> "Musée"
                                             TopLevelTab.SETTINGS -> "Paramètres"
                                         },
                                         fontWeight = FontWeight.Bold,
@@ -247,12 +282,16 @@ fun RiftboundVaultApp(container: AppContainer) {
                 }
             },
             snackbarHost = {
-                if (showTabChrome) {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(bottom = if (useNavigationRail) 12.dp else 94.dp)
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(
+                        bottom = if (showTabChrome) {
+                            if (useNavigationRail) 12.dp else 94.dp
+                        } else {
+                            24.dp
+                        }
                     )
-                }
+                )
             },
             contentWindowInsets = if (showTabChrome) ScaffoldDefaults.contentWindowInsets else WindowInsets(0, 0, 0, 0),
             modifier = Modifier.weight(1f)
@@ -332,6 +371,126 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         topContentPadding = topPad,
                                         bottomContentPadding = bottomPad
                                     )
+                                }
+                            }
+
+                            composable<ExhibitionsRoute> {
+                                val exhibitions by exhibitionsViewModel.exhibitions.collectAsStateWithLifecycle()
+                                val exhibitionsLoaded by exhibitionsViewModel.exhibitionsLoaded.collectAsStateWithLifecycle()
+                                ExhibitionsScreen(
+                                    exhibitions = exhibitions,
+                                    isLoading = !exhibitionsLoaded,
+                                    onCreate = { navController.navigate(ExhibitionCreateRoute) },
+                                    onOpen = { exhibitionId ->
+                                        navController.navigate(ExhibitionDetailRoute(exhibitionId))
+                                    },
+                                    topContentPadding = topPad,
+                                    bottomContentPadding = bottomPad
+                                )
+                            }
+
+                            composable<ExhibitionDetailRoute> { backStackEntry ->
+                                val args = backStackEntry.toRoute<ExhibitionDetailRoute>()
+                                val detailFlow = remember(args.exhibitionId, exhibitionsViewModel) {
+                                    exhibitionsViewModel.observeExhibition(args.exhibitionId)
+                                }
+                                val detailState by remember(detailFlow) {
+                                    detailFlow.map { ExhibitionDetailLoadState(it) }
+                                }.collectAsStateWithLifecycle(initialValue = null)
+                                val detail = detailState?.detail
+                                if (detailState == null) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator()
+                                    }
+                                } else {
+                                    ExhibitionDetailScreen(
+                                        detail = detail,
+                                        onBack = ::goBackOrMuseums,
+                                        onEdit = {
+                                            navController.navigate(ExhibitionEditRoute(args.exhibitionId))
+                                        },
+                                        onDelete = {
+                                            exhibitionsViewModel.deleteExhibition(args.exhibitionId) {
+                                                goBackOrMuseums()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable<ExhibitionCreateRoute> {
+                                val catalogCards by exhibitionsViewModel.catalogCards.collectAsStateWithLifecycle()
+                                val isSaving by exhibitionsViewModel.isSaving.collectAsStateWithLifecycle()
+                                ExhibitionEditorScreen(
+                                    exhibitionId = null,
+                                    exhibition = null,
+                                    catalogCards = catalogCards,
+                                    isSaving = isSaving,
+                                    onBack = ::goBackOrMuseums,
+                                    onSave = { title, description, cardIds, coverCardId ->
+                                        exhibitionsViewModel.createExhibition(
+                                            title = title,
+                                            description = description,
+                                            cardIds = cardIds,
+                                            coverCardId = coverCardId,
+                                            onCreated = { goBackOrMuseums() }
+                                        )
+                                    }
+                                )
+                            }
+
+                            composable<ExhibitionEditRoute> { backStackEntry ->
+                                val args = backStackEntry.toRoute<ExhibitionEditRoute>()
+                                val detailFlow = remember(args.exhibitionId, exhibitionsViewModel) {
+                                    exhibitionsViewModel.observeExhibition(args.exhibitionId)
+                                }
+                                val detailState by remember(detailFlow) {
+                                    detailFlow.map { ExhibitionDetailLoadState(it) }
+                                }.collectAsStateWithLifecycle(initialValue = null)
+                                val detail = detailState?.detail
+                                val catalogCards by exhibitionsViewModel.catalogCards.collectAsStateWithLifecycle()
+                                val isSaving by exhibitionsViewModel.isSaving.collectAsStateWithLifecycle()
+                                if (detailState == null) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator()
+                                    }
+                                } else if (detail != null) {
+                                    ExhibitionEditorScreen(
+                                        exhibitionId = args.exhibitionId,
+                                        exhibition = detail,
+                                        catalogCards = catalogCards,
+                                        isSaving = isSaving,
+                                        onBack = ::goBackOrMuseums,
+                                        onSave = { title, description, cardIds, coverCardId ->
+                                            exhibitionsViewModel.updateExhibition(
+                                                exhibitionId = args.exhibitionId,
+                                                title = title,
+                                                description = description,
+                                                cardIds = cardIds,
+                                                coverCardId = coverCardId,
+                                                onUpdated = { goBackOrMuseums() }
+                                            )
+                                        }
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("Exposition introuvable.")
+                                        TextButton(onClick = ::goBackOrMuseums) {
+                                            Text("Retour")
+                                        }
+                                    }
                                 }
                             }
 

@@ -38,6 +38,7 @@ import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.domain.model.ValuationBasis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -75,6 +76,14 @@ data class UiSnackbarEvent(
 )
 
 @OptIn(FlowPreview::class)
+/**
+ * ViewModel principal de l'application gérant le catalogue, la collection,
+ * les filtres, la synchronisation et les images.
+ *
+ * Expose des StateFlow pour l'état UI et utilise le repository pour
+ * l'accès aux données. Le bootstrap réseau est différé de 500ms pour
+ * améliorer le temps de startup.
+ */
 class MainViewModel(
     private val repository: CollectionRepository,
     private val imagePrefetcher: CardImagePrefetcher?,
@@ -224,7 +233,11 @@ class MainViewModel(
 
     init {
         if (autoBootstrap) {
-            bootstrapSync()
+            // Diffère le bootstrap réseau de 500ms pour laisser l'UI se charger d'abord
+            viewModelScope.launch {
+                delay(500)
+                bootstrapSync()
+            }
         }
     }
 

@@ -476,7 +476,7 @@ fun CardFilterBottomSheet(
                             },
                             label = { Text("Cotées uniquement") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = posColor.copy(alpha = 0.2f),
+                                selectedContainerColor = posColor.copy(alpha = 0.35f),
                                 selectedLabelColor = posColor
                             )
                         )

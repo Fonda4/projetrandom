@@ -477,7 +477,8 @@ private fun CollectionHeroBanner(
     // Hero banner always uses a dark artwork scrim so text stays WCAG AA in every theme (including Demacia Light)
     val heroPrimaryText = Color(0xFFF8FAFC)
     val heroSecondaryText = Color(0xFFD6E0F0)
-    val heroAccent = chrome.navSelectedContent
+    // Use a fixed light accent color that works on dark scrim regardless of theme
+    val heroAccent = Color(0xFFF0D283)
 
     Card(
         shape = RoundedCornerShape(18.dp),

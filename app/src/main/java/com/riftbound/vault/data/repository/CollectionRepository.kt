@@ -6,6 +6,7 @@ import com.riftbound.vault.data.local.UserPreferencesRepository
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
+import com.riftbound.vault.data.local.dao.ExhibitionDao
 import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
@@ -55,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
@@ -87,6 +89,13 @@ data class DeckTextImportReport(
     val truncatedLinesCount: Int = 0
 )
 
+/**
+ * Repository principal orchestrant l'accès aux données de la collection.
+ *
+ * Coordonne les DAO Room, les sources réseau (Riftcodex, TCGCSV),
+ * les préférences et le stockage d'images hors-ligne.
+ * Implémente le pattern Repository pour abstraire les sources de données.
+ */
 class CollectionRepository(
     private val catalogDao: CatalogDao,
     private val collectionDao: CollectionDao,
@@ -98,15 +107,21 @@ class CollectionRepository(
     private val http: HttpClientHelper,
     private val exchangeRateProvider: ExchangeRateProvider,
     private val json: Json = RiftcodexCatalogDataSource.defaultJson,
-    private val transactionRunner: suspend (suspend () -> Unit) -> Unit = { block -> block() },
+    private val transactionRunner: suspend (suspend () -> Unit) -> Unit,
     private val proxyDataSourceFactory: (String, String) -> PriceDataSource = { url, key ->
         CustomProxyPriceDataSource(http = http, proxyBaseUrl = url, apiKey = key, json = json)
     },
+    private val exhibitionDao: ExhibitionDao,
     private val priceHistoryDao: PriceHistoryDao? = null,
     private val favoriteDao: FavoriteDao? = null,
     private val offlineImageStore: OfflineCardImageStore? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun close() {
+        repoScope.cancel()
+    }
+
     private val catalogSyncMutex = Mutex()
     private val priceSyncMutex = Mutex()
 
@@ -124,7 +139,8 @@ class CollectionRepository(
         deckDao = deckDao,
         json = json,
         transactionRunner = transactionRunner,
-        favoriteDao = favoriteDao
+        favoriteDao = favoriteDao,
+        exhibitionDao = exhibitionDao
     )
 
     private val historyRecorder = PriceHistoryRecorder(
@@ -145,7 +161,7 @@ class CollectionRepository(
         catalogDao.observeAllCards()
             .map { entities -> entities.map { it.toDomain() } }
             .flowOn(Dispatchers.Default)
-            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(), replay = 1)
 
     private val sharedAllCardsFlow: SharedFlow<List<CardWithCollection>> =
         combine(
@@ -176,7 +192,7 @@ class CollectionRepository(
             }
         }
             .flowOn(Dispatchers.Default)
-            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(), replay = 1)
 
     fun observeSets(): Flow<List<RiftSet>> =
         catalogDao.observeSets()
@@ -655,9 +671,13 @@ class CollectionRepository(
             fxRate?.let { prefsRepo.setAutoEurPerUsdRateIfAllowed(it) }
 
             val triggeredAlerts = if (priceEntities.isNotEmpty()) {
-                priceDao.upsertPrices(priceEntities)
-                prefsRepo.setLastPriceSyncAt(now)
-                historyRecorder.recordPricesAndSnapshot(priceEntities, now)
+                var alerts: List<TriggeredWatchlistAlert> = emptyList()
+                transactionRunner {
+                    priceDao.upsertPrices(priceEntities)
+                    prefsRepo.setLastPriceSyncAt(now)
+                    alerts = historyRecorder.recordPricesAndSnapshot(priceEntities, now)
+                }
+                alerts
             } else {
                 emptyList()
             }
@@ -681,9 +701,11 @@ class CollectionRepository(
             fetchedAt = now
         )
         if (entities.isNotEmpty()) {
-            priceDao.upsertPrices(entities)
-            prefsRepo.setLastPriceSyncAt(now)
-            historyRecorder.recordPricesAndSnapshot(entities, now)
+            transactionRunner {
+                priceDao.upsertPrices(entities)
+                prefsRepo.setLastPriceSyncAt(now)
+                historyRecorder.recordPricesAndSnapshot(entities, now)
+            }
         }
         entities.size
     }

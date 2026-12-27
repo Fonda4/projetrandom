@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -331,7 +332,8 @@ fun RiftCardGridItem(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(38.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable(enabled = !isSelectionMode) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -342,14 +344,14 @@ fun RiftCardGridItem(
                             color = domainStyle.primary.copy(alpha = 0.25f),
                             shape = CircleShape,
                             border = BorderStroke(0.8.dp, domainStyle.glow.copy(alpha = 0.65f)),
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Ajouter 1 exemplaire de ${card.name}",
                                     tint = domainStyle.glow,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }

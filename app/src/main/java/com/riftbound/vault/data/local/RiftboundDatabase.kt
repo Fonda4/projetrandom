@@ -10,6 +10,7 @@ import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
 import com.riftbound.vault.data.local.dao.FavoriteDao
+import com.riftbound.vault.data.local.dao.ExhibitionDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.CardEntity
@@ -18,6 +19,8 @@ import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckCardEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.FavoriteCardEntity
+import com.riftbound.vault.data.local.entity.ExhibitionCardEntity
+import com.riftbound.vault.data.local.entity.ExhibitionEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
 import com.riftbound.vault.data.local.entity.PortfolioSnapshotEntity
 import com.riftbound.vault.data.local.entity.PriceHistoryEntity
@@ -34,9 +37,11 @@ import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
         PriceHistoryEntity::class,
         PortfolioSnapshotEntity::class,
         WatchlistAlertEntity::class,
-        FavoriteCardEntity::class
+        FavoriteCardEntity::class,
+        ExhibitionEntity::class,
+        ExhibitionCardEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class RiftboundDatabase : RoomDatabase() {
@@ -46,6 +51,7 @@ abstract class RiftboundDatabase : RoomDatabase() {
     abstract fun deckDao(): DeckDao
     abstract fun priceHistoryDao(): PriceHistoryDao
     abstract fun favoriteDao(): FavoriteDao
+    abstract fun exhibitionDao(): ExhibitionDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -206,13 +212,49 @@ abstract class RiftboundDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exhibitions` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `coverCardId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exhibition_cards` (
+                        `exhibitionId` TEXT NOT NULL,
+                        `cardId` TEXT NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        PRIMARY KEY(`exhibitionId`, `cardId`),
+                        FOREIGN KEY(`exhibitionId`) REFERENCES `exhibitions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_exhibition_cards_exhibitionId_position` ON `exhibition_cards` (`exhibitionId`, `position`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_exhibition_cards_cardId` ON `exhibition_cards` (`cardId`)"
+                )
+            }
+        }
+
         fun create(context: Context): RiftboundDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 RiftboundDatabase::class.java,
                 "riftbound_vault.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

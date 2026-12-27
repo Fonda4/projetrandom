@@ -22,3 +22,15 @@ data class DeckDetailRoute(val deckId: String) : AppRoute
 
 @Serializable
 data class CardDetailRoute(val cardId: String) : AppRoute
+
+@Serializable
+data object ExhibitionsRoute : AppRoute
+
+@Serializable
+data class ExhibitionDetailRoute(val exhibitionId: String) : AppRoute
+
+@Serializable
+data object ExhibitionCreateRoute : AppRoute
+
+@Serializable
+data class ExhibitionEditRoute(val exhibitionId: String) : AppRoute

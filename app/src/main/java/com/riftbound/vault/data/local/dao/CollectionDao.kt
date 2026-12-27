@@ -13,6 +13,18 @@ interface CollectionDao {
     @Query("SELECT * FROM owned_cards WHERE quantity > 0")
     fun observeAllOwned(): Flow<List<OwnedCardEntity>>
 
+    /**
+     * Récupère une page de cartes possédées avec pagination.
+     */
+    @Query("SELECT * FROM owned_cards WHERE quantity > 0 ORDER BY cardId ASC LIMIT :limit OFFSET :offset")
+    suspend fun getOwnedPage(limit: Int, offset: Int): List<OwnedCardEntity>
+
+    /**
+     * Observe une page de cartes possédées avec pagination.
+     */
+    @Query("SELECT * FROM owned_cards WHERE quantity > 0 ORDER BY cardId ASC LIMIT :limit OFFSET :offset")
+    fun observeOwnedPage(limit: Int, offset: Int): Flow<List<OwnedCardEntity>>
+
     @Query("SELECT * FROM owned_cards WHERE quantity > 0")
     suspend fun getAllOwned(): List<OwnedCardEntity>
 

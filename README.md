@@ -1,5 +1,13 @@
 # Riftbound Vault — V1.3 (`v1.3.0`)
 
+![Android](https://img.shields.io/badge/Android-8.0%2B-green)
+![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blue)
+![Compose](https://img.shields.io/badge/Jetpack-Compose-purple)
+![Room](https://img.shields.io/badge/Room-v6-orange)
+![License](https://img.shields.io/badge/License-Community-yellow)
+
+📚 **Documentation** : [Architecture](docs/architecture.md) | [Releases](docs/releases.md) | [Changelog](CHANGELOG.md) | [Audits](docs/audits/)
+
 Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie sans prix (*Mode Musée*), fiche univers & variantes, et suivi complet des cotes et decks.
 
 ---

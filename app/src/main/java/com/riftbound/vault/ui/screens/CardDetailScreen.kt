@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,6 +98,7 @@ import com.riftbound.vault.domain.model.WatchlistAlert
 import com.riftbound.vault.domain.model.WatchlistDirection
 import com.riftbound.vault.ui.components.Card3DDragMode
 import com.riftbound.vault.ui.components.Interactive3DCard
+import com.riftbound.vault.ui.components.RulesTextComposeFormatter
 import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.cardHeroSharedElement
 import com.riftbound.vault.ui.components.rememberCardImageRequest
@@ -223,7 +225,24 @@ fun CardDetailScreen(
                         .padding(innerPadding),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            text = "Carte introuvable",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Cette carte n'existe pas ou a été supprimée.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = onBack) {
+                            Text("Retour")
+                        }
+                    }
                 }
                 return@Scaffold
             }
@@ -389,7 +408,7 @@ fun CardDetailScreen(
 
             val detailsBody: @Composable (Modifier) -> Unit = { bodyModifier ->
                 val formattedRules = remember(card.rulesPlain) {
-                    RulesTextFormatter.formatAnnotated(card.rulesPlain)
+                    RulesTextComposeFormatter.formatAnnotated(card.rulesPlain)
                 }
                 val spokenRules = remember(card.rulesPlain) {
                     RulesTextFormatter.formatSpoken(card.rulesPlain)
@@ -1131,6 +1150,7 @@ private fun ClickableFilterChipBadge(
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = if (enabled) 0.65f else 0.35f)),
         modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
             .then(
                 if (enabled) {
@@ -1145,7 +1165,7 @@ private fun ClickableFilterChipBadge(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             color = accent,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
         )
     }
 }

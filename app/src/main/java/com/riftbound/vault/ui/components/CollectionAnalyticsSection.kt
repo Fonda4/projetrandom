@@ -150,7 +150,7 @@ fun CollectionAnalyticsSection(
                             onClick = { analyticsTab = 2 },
                             label = { Text("Évolution") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = pos.copy(alpha = 0.22f),
+                                selectedContainerColor = pos.copy(alpha = 0.35f),
                                 selectedLabelColor = pos
                             )
                         )

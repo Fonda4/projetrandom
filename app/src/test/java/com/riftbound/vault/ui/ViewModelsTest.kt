@@ -16,6 +16,7 @@ import com.riftbound.vault.data.remote.ExchangeRateProvider
 import com.riftbound.vault.data.remote.HttpClientHelper
 import com.riftbound.vault.data.remote.PriceDataSource
 import com.riftbound.vault.data.repository.CollectionRepository
+import com.riftbound.vault.data.repository.ExhibitionRepository
 import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
@@ -23,7 +24,9 @@ import com.riftbound.vault.domain.model.OwnershipFilter
 import com.riftbound.vault.domain.model.PriceSourceMode
 import com.riftbound.vault.ui.viewmodel.CardDetailViewModel
 import com.riftbound.vault.ui.viewmodel.DecksViewModel
+import com.riftbound.vault.ui.viewmodel.ExhibitionsViewModel
 import com.riftbound.vault.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -79,12 +82,14 @@ class ViewModelsTest {
             exchangeRateProvider = object : ExchangeRateProvider {
                 override suspend fun fetchEurPerUsd() = 0.92
             },
-            transactionRunner = { block -> db.withTransaction { block() } }
+            transactionRunner = { block -> db.withTransaction { block() } },
+            exhibitionDao = db.exhibitionDao()
         )
     }
 
     @After
     fun tearDown() {
+        if (::repo.isInitialized) repo.close()
         db.close()
         Dispatchers.resetMain()
     }
@@ -259,5 +264,35 @@ class ViewModelsTest {
         vm.filterCatalogByChampion("Lux")
         val luxOnly = withTimeout(5_000) { vm.catalogCards.first { it.size == 1 && it.single().card.id == "c2" } }
         assertEquals("c2", luxOnly.single().card.id)
+    }
+
+    @Test
+    fun `ExhibitionsViewModel blocks concurrent saves and resets isSaving`() = runBlocking {
+        val cardEntity = CardEntity("c1", "ogn-001-298", "1001", "OGN", "Origins", 1, "Garen", "Garen", "Rare", "Champion", null, "Order", "", 5, 5, 1, null, null, "", null, "portrait", false, false, false, null)
+        db.catalogDao().upsertCards(listOf(cardEntity))
+        repo.setOwnedCopy("c1", CardPrinting.NORMAL, CardCondition.NM, CardLanguage.EN, 1, null, "EUR")
+
+        val gate = CompletableDeferred<Unit>()
+        val exhibitionRepository = ExhibitionRepository(
+            exhibitionDao = db.exhibitionDao(),
+            catalogDao = db.catalogDao(),
+            collectionDao = db.collectionDao(),
+            transactionRunner = { block ->
+                gate.await()
+                db.withTransaction { block() }
+            }
+        )
+        val viewModel = ExhibitionsViewModel(exhibitionRepository, repo)
+        var createdCount = 0
+
+        viewModel.createExhibition("Galerie", "", listOf("c1"), null) { createdCount++ }
+        withTimeout(5_000) { viewModel.isSaving.first { it } }
+        viewModel.createExhibition("Autre galerie", "", listOf("c1"), null) { createdCount++ }
+        gate.complete(Unit)
+        withTimeout(5_000) { viewModel.isSaving.first { !it } }
+
+        assertEquals(1, db.exhibitionDao().getAllExhibitions().size)
+        assertEquals(1, createdCount)
+        assertTrue(!viewModel.isSaving.value)
     }
 }

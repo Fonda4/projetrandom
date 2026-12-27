@@ -34,9 +34,8 @@ fun rememberCardImageRequest(
     val context = LocalContext.current
     val config = LocalImageStorageConfig.current
     val effectiveOnline = isOnline ?: config.isOnline
-    val offlineFile = remember(rawUrl, config.offlineStore) {
-        config.offlineStore?.getExistingFile(rawUrl)
-    }
+    // Recalcule le fichier hors-ligne à chaque recomposition pour refléter les changements
+    val offlineFile = config.offlineStore?.getExistingFile(rawUrl)
 
     return remember(rawUrl, tier, config.dataSaverEnabled, offlineFile, effectiveOnline, context) {
         val trimmed = rawUrl.trim()

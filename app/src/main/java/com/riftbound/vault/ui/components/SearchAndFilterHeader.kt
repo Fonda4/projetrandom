@@ -235,7 +235,7 @@ fun SearchAndFilterHeader(
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -272,7 +272,7 @@ fun SearchAndFilterHeader(
                     color = if (filter.onlyFavorites) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
                 ),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .toggleable(
                         value = filter.onlyFavorites,
@@ -314,7 +314,7 @@ fun SearchAndFilterHeader(
                         color = if (isSelected) style.glow else style.primary.copy(alpha = 0.42f)
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .toggleable(
                             value = isSelected,
@@ -350,7 +350,7 @@ fun SearchAndFilterHeader(
                 shape = RoundedCornerShape(999.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -515,7 +515,7 @@ private fun RemovableFilterPill(
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
             .semantics(mergeDescendants = true) {
                 contentDescription = "Retirer le filtre $label"

@@ -14,11 +14,13 @@ private data class FrankfurterResponse(
 
 class ExchangeRateDataSource(
     private val http: HttpClientHelper,
-    private val json: Json = RiftcodexCatalogDataSource.defaultJson
+    private val json: Json = RiftcodexCatalogDataSource.defaultJson,
+    private val primaryUrl: String = FRANKFURTER_URL,
+    private val fallbackUrl: String = FALLBACK_ER_API_URL
 ) : ExchangeRateProvider {
 
     override suspend fun fetchEurPerUsd(): Double? =
-        fetchRateFrom(FRANKFURTER_URL) ?: fetchRateFrom(FALLBACK_ER_API_URL)
+        fetchRateFrom(primaryUrl) ?: fetchRateFrom(fallbackUrl)
 
     private suspend fun fetchRateFrom(url: String): Double? = suspendRunCatching {
         val parsed = http.getJson<FrankfurterResponse>(url, json)

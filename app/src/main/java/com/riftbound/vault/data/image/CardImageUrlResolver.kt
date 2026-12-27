@@ -14,6 +14,7 @@ object CardImageUrlResolver {
     private const val TCGPLAYER_HOST_PATH = "tcgplayer-cdn.tcgplayer.com/product/"
 
     private const val THUMB_WIDTH = "360"
+    private const val HD_WIDTH = "744"
     private const val OFFLINE_WIDTH = "480"
     private const val THUMB_QUALITY = "78"
     private const val HD_QUALITY = "85"
@@ -32,7 +33,7 @@ object CardImageUrlResolver {
                 if (useThumbnail) {
                     applySanityParams(trimmed, width = THUMB_WIDTH, format = "webp", quality = THUMB_QUALITY)
                 } else {
-                    applySanityParams(trimmed, width = null, format = "webp", quality = HD_QUALITY)
+                    applySanityParams(trimmed, width = HD_WIDTH, format = "webp", quality = HD_QUALITY)
                 }
             }
             trimmed.contains(TCGPLAYER_HOST_PATH, ignoreCase = true) -> {
@@ -58,9 +59,23 @@ object CardImageUrlResolver {
         }
     }
 
-    fun thumbnailMemoryKey(rawUrl: String): String = "rift_thumb:$rawUrl"
+    /**
+     * Clé mémoire pour une variante thumbnail.
+     * Inclut l'URL brute ET l'URL résolue pour éviter les collisions entre sources/variantes.
+     */
+    fun thumbnailMemoryKey(rawUrl: String): String {
+        val resolved = resolve(rawUrl, ImageQualityTier.THUMBNAIL, dataSaverEnabled = true)
+        return "rift_thumb:${resolved.ifEmpty { rawUrl }}"
+    }
 
-    fun hdMemoryKey(rawUrl: String): String = "rift_hd:$rawUrl"
+    /**
+     * Clé mémoire pour une variante HD.
+     * Inclut l'URL brute ET l'URL résolue pour éviter les collisions entre sources/variantes.
+     */
+    fun hdMemoryKey(rawUrl: String): String {
+        val resolved = resolve(rawUrl, ImageQualityTier.HD, dataSaverEnabled = false)
+        return "rift_hd:${resolved.ifEmpty { rawUrl }}"
+    }
 
     private fun applySanityParams(
         rawUrl: String,

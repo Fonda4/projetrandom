@@ -82,11 +82,13 @@ fun RiftboundVaultTheme(
     val animatedChrome = animateChromeColors(target.chrome)
 
     CompositionLocalProvider(LocalRegionChrome provides animatedChrome) {
-        MaterialTheme(
-            colorScheme = animatedScheme,
-            typography = RiftboundTypography,
-            content = content
-        )
+        ProvideAccessibilityColors(isLightTheme = target.chrome.isLight) {
+            MaterialTheme(
+                colorScheme = animatedScheme,
+                typography = RiftboundTypography,
+                content = content
+            )
+        }
     }
 }
 

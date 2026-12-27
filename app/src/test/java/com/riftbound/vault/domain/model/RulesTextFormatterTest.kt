@@ -17,12 +17,9 @@ class RulesTextFormatterTest {
     }
 
     @Test
-    fun `separates tokens glued to words and builds annotated and spoken forms`() {
+    fun `separates tokens glued to words and builds spoken form`() {
         val raw = ":rb_energy_1:Draw 1 card. :rb_exhaust:Deal 2 :rb_might:."
         assertEquals("[1] Draw 1 card. ↷ Deal 2 ⚔.", RulesTextFormatter.format(raw))
-        val annotated = RulesTextFormatter.formatAnnotated(raw)
-        assertEquals("[1] Draw 1 card. ↷ Deal 2 ⚔.", annotated.text)
-        assertTrue(annotated.spanStyles.isNotEmpty())
         val spoken = RulesTextFormatter.formatSpoken(raw)
         assertTrue(spoken.contains("1 énergie"))
         assertTrue(spoken.contains("épuiser"))

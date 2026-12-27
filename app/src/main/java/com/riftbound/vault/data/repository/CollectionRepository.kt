@@ -1025,10 +1025,6 @@ class CollectionRepository(
         prefsRepo.setRegionTheme(theme)
     }
 
-    suspend fun updateHideCollectionPrices(hide: Boolean) {
-        prefsRepo.setHideCollectionPrices(hide)
-    }
-
     suspend fun updateImageCacheLimit(limit: ImageCacheSizeLimit) {
         prefsRepo.setImageCacheLimit(limit)
     }

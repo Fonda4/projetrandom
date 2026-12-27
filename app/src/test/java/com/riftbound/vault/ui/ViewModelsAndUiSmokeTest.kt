@@ -87,48 +87,6 @@ class ViewModelsAndUiSmokeTest {
     }
 
     @Test
-    fun `CollectionScreen shows tracked P L and USD conversion legend`() {
-        val summary = CollectionSummary(
-            totalCopies = 3,
-            uniqueCards = 2,
-            estimatedTotalValue = 100.0,
-            totalInvestedValue = 20.0,
-            trackedMarketValue = 25.0,
-            trackedCopiesCount = 1,
-            trackedHasConvertedPrices = true,
-            pricedUniqueCards = 2,
-            displayCurrency = CurrencyPreference.EUR,
-            hasConvertedPrices = true,
-            lastPriceSyncAt = 1_700_000_000_000L
-        )
-
-        composeRule.setContent {
-            RiftboundVaultTheme {
-                CollectionScreen(
-                    summary = summary,
-                    eurPerUsdRate = 0.92,
-                    cards = emptyList<CardWithCollection>(),
-                    filter = CatalogFilterState(),
-                    sets = emptyList(),
-                    domains = emptyList(),
-                    rarities = emptyList(),
-                    syncState = SyncStatusState(),
-                    onFilterChange = {},
-                    onCardClick = {},
-                    onIncrementCard = {},
-                    onDecrementCard = {},
-                    onRefreshPrices = {},
-                    onGoToCatalog = {},
-                    onDismissBanner = {}
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("P/L suivi (1)", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("~ Prix converti depuis USD", substring = true).assertIsDisplayed()
-    }
-
-    @Test
     fun `SearchAndFilterHeader opens CardFilterBottomSheet, applies multi-filters, removes pills, and resets`() {
         var latestFilter = CatalogFilterState()
         val sets = listOf(RiftSet("s1", "OGN", "Origins", 298, null, emptyList(), null))
@@ -199,7 +157,6 @@ class ViewModelsAndUiSmokeTest {
             RiftboundVaultTheme {
                 SetCompletionBottomSheet(
                     summary = summary,
-                    currency = CurrencyPreference.EUR,
                     onModeChange = { selectedMode = it },
                     onSelectMissingSet = {},
                     onDismiss = {}
@@ -274,7 +231,6 @@ class ViewModelsAndUiSmokeTest {
                 } else if (currentTab == 1) {
                     CollectionScreen(
                         summary = summary,
-                        eurPerUsdRate = 0.92,
                         cards = listOf(sampleCard),
                         filter = CatalogFilterState(),
                         sets = emptyList(),
@@ -287,8 +243,7 @@ class ViewModelsAndUiSmokeTest {
                         onDecrementCard = {},
                         onRefreshPrices = {},
                         onGoToCatalog = { currentTab = 2 },
-                        onDismissBanner = {},
-                        hidePrices = true
+                        onDismissBanner = {}
                     )
                 } else {
                     CatalogScreen(
@@ -303,8 +258,7 @@ class ViewModelsAndUiSmokeTest {
                         onIncrementCard = {},
                         onDecrementCard = {},
                         onRetrySync = {},
-                        onDismissBanner = {},
-                        displayCurrency = CurrencyPreference.EUR
+                        onDismissBanner = {}
                     )
                 }
             }
@@ -314,7 +268,7 @@ class ViewModelsAndUiSmokeTest {
         composeRule.waitForIdle()
         assertEquals(com.riftbound.vault.domain.model.RegionTheme.DEMACIA, chosenTheme)
 
-        // CollectionScreen in Mode Musée hides prices and valuation
+        // CollectionScreen always hides prices and valuation (collectionneur mode)
         composeRule.onNodeWithText("GALERIE DU COLLECTIONNEUR").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithText("12,50 €", substring = true).fetchSemanticsNodes().size)
     }

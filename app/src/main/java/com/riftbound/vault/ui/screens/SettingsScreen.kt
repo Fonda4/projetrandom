@@ -105,7 +105,6 @@ fun SettingsScreen(
     onResetManualFxRate: () -> Unit = {},
     regionRepresentativeArtworks: Map<RegionTheme, RiftCard> = emptyMap(),
     onSelectRegionTheme: (RegionTheme) -> Unit = {},
-    onToggleHideCollectionPrices: (Boolean) -> Unit = {},
     imageStorageStats: ImageStorageStats = ImageStorageStats(),
     onRefreshImageStorageStats: () -> Unit = {},
     onSelectImageCacheLimit: (ImageCacheSizeLimit) -> Unit = {},
@@ -241,37 +240,6 @@ fun SettingsScreen(
                     representativeArtworks = regionRepresentativeArtworks,
                     onSelectTheme = onSelectRegionTheme
                 )
-            }
-
-            // Mode Musée (Collection-only price hiding)
-            SettingsCard(title = "MODE MUSÉE SUR LE CLASSEUR") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = "Masquer les prix et le ROI dans le Classeur",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Transforme votre Classeur en galerie de collectionneur sans cotations ni P/L. Les prix restent affichés dans le Catalogue, les Decks et la Fiche carte.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = preferences.hideCollectionPrices,
-                        onCheckedChange = onToggleHideCollectionPrices,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
-                        )
-                    )
-                }
             }
 
             // Currency & Valuation Basis

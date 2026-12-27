@@ -327,17 +327,13 @@ fun RiftboundVaultApp(container: AppContainer) {
                                     val cardTypes by mainViewModel.availableCardTypes.collectAsStateWithLifecycle()
                                     val syncState by mainViewModel.syncState.collectAsStateWithLifecycle()
                                     val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
-                                    val collectionAnalytics by mainViewModel.collectionAnalytics.collectAsStateWithLifecycle()
                                     val setCompletion by mainViewModel.setCompletionSummary.collectAsStateWithLifecycle()
-                                    val portfolioSnapshots by mainViewModel.portfolioSnapshots.collectAsStateWithLifecycle()
-                                    val priceMovers by mainViewModel.priceMovers.collectAsStateWithLifecycle()
                                     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
                                     val selectedIds by mainViewModel.selectedCardIds.collectAsStateWithLifecycle()
                                     val spotlightCard by mainViewModel.spotlightCard.collectAsStateWithLifecycle()
 
                                     CollectionScreen(
                                         summary = summary,
-                                        eurPerUsdRate = prefs.eurPerUsdRate,
                                         cards = collectionCards,
                                         filter = collectionFilter,
                                         sets = sets,
@@ -345,13 +341,9 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         rarities = rarities,
                                         cardTypes = cardTypes,
                                         syncState = syncState,
-                                        collectionAnalytics = collectionAnalytics,
                                         setCompletionSummary = setCompletion,
-                                        portfolioSnapshots = portfolioSnapshots,
-                                        priceMovers = priceMovers,
                                         isOnline = isOnline,
                                         selectedCardIds = selectedIds,
-                                        hidePrices = prefs.hideCollectionPrices,
                                         spotlightCard = spotlightCard,
                                         onToggleSelectCard = mainViewModel::toggleCardSelection,
                                         onClearSelection = mainViewModel::clearSelection,
@@ -539,7 +531,6 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         rarities = rarities,
                                         cardTypes = cardTypes,
                                         syncState = syncState,
-                                        displayCurrency = prefs.currency,
                                         setCompletionSummary = setCompletion,
                                         isOnline = isOnline,
                                         selectedCardIds = selectedIds,
@@ -578,7 +569,6 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         isOnline = isOnline,
                                         regionRepresentativeArtworks = regionArtworks,
                                         onSelectRegionTheme = mainViewModel::updateRegionTheme,
-                                        onToggleHideCollectionPrices = mainViewModel::updateHideCollectionPrices,
                                         imageStorageStats = storageStats,
                                         onRefreshImageStorageStats = mainViewModel::refreshImageStorageStats,
                                         onSelectImageCacheLimit = mainViewModel::updateImageCacheLimit,

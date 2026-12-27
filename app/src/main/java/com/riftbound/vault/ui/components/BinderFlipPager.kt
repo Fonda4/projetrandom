@@ -54,7 +54,6 @@ import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DomainPillBadge
 import com.riftbound.vault.ui.theme.HextechGold
 import com.riftbound.vault.ui.theme.HextechNavy
-import com.riftbound.vault.ui.theme.PositiveGreen
 import kotlin.math.absoluteValue
 
 /**
@@ -64,13 +63,11 @@ import kotlin.math.absoluteValue
 @Composable
 fun BinderFlipPager(
     cards: List<CardWithCollection>,
-    showTotalOwnedPrice: Boolean,
     onCardClick: (String) -> Unit,
     onIncrementCard: (CardWithCollection) -> Unit,
     onDecrementCard: (CardWithCollection) -> Unit,
     modifier: Modifier = Modifier,
-    bottomPadding: androidx.compose.ui.unit.Dp = 104.dp,
-    hidePrices: Boolean = false
+    bottomPadding: androidx.compose.ui.unit.Dp = 104.dp
 ) {
     if (cards.isEmpty()) return
 
@@ -136,17 +133,6 @@ fun BinderFlipPager(
             val domainStyle = ArcaneDomainPalette.forCard(card)
             val borderBrush = ArcaneDomainPalette.cardBorderBrush(card, item.totalQuantity > 0, item.hasFoil)
             val backdropBrush = ArcaneDomainPalette.cardBackgroundBrush(card)
-
-            val valuation = if (showTotalOwnedPrice && item.totalQuantity > 0) {
-                item.primaryOwnedValuation
-            } else {
-                item.catalogUnitPrice
-            }
-            val priceText = formatValuation(
-                valuation = valuation,
-                currency = item.displayCurrency,
-                useTotalForOwned = showTotalOwnedPrice && item.totalQuantity > 0
-            )
 
             Box(
                 modifier = Modifier
@@ -220,24 +206,6 @@ fun BinderFlipPager(
                                 }
                             }
 
-                            if (!hidePrices) {
-                                Surface(
-                                    color = Color(0xE60A101F),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, domainStyle.glow.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(10.dp)
-                                ) {
-                                    Text(
-                                        text = priceText,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (valuation.unitPriceInDisplayCurrency != null) PositiveGreen else Color(0xFFCBD5E1),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))

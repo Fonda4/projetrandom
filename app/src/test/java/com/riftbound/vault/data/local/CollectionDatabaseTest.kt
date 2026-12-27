@@ -584,7 +584,7 @@ class CollectionDatabaseTest {
     }
 
     @Test
-    fun `favorites, UserPreferences regionTheme and hideCollectionPrices, and backup v3 round-trip`() = runBlocking {
+    fun `favorites, UserPreferences regionTheme, and backup v3 round-trip`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val c1 = CardEntity("c1", "ogn-001-298", "1001", "OGN", "Origins", 1, "Ahri", "Ahri", "Rare", "Unit", "Champion", "Calm", "Ionia", 3, 4, 1, null, null, "https://example.com/ahri.png", null, "portrait", false, false, false, null, "Ionia")
         db.catalogDao().upsertCards(listOf(c1))
@@ -618,15 +618,12 @@ class CollectionDatabaseTest {
         }
         assertTrue(reimported.single().isFavorite)
 
-        // Verify DataStore persistence of regionTheme & hideCollectionPrices
+        // Verify DataStore persistence of regionTheme
         val prefsRepo = UserPreferencesRepository(context, InMemorySecretStore())
         prefsRepo.setRegionTheme(RegionTheme.DEMACIA)
-        prefsRepo.setHideCollectionPrices(true)
         val prefs = prefsRepo.preferences.first()
         assertEquals(RegionTheme.DEMACIA, prefs.regionTheme)
-        assertTrue(prefs.hideCollectionPrices)
         prefsRepo.setRegionTheme(RegionTheme.HEXTECH)
-        prefsRepo.setHideCollectionPrices(false)
 
         // Verify owned + favorite image URLs query & image cache prefs
         val cFavOnly = CardEntity("c2", "ogn-002-298", "1002", "OGN", "Origins", 2, "Lux", "Lux", "Rare", "Unit", "Champion", "Mind", "Demacia", 4, 4, 1, null, null, "https://example.com/lux.png", null, "portrait", false, false, false, null, "Demacia")

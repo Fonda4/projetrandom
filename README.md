@@ -8,7 +8,7 @@
 
 📚 **Documentation** : [Architecture](docs/architecture.md) | [Releases](docs/releases.md) | [Changelog](CHANGELOG.md) | [Audits](docs/audits/)
 
-Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie sans prix (*Mode Musée*), fiche univers & variantes, et suivi complet des cotes et decks.
+Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie collectionneur permanente (prix visibles **uniquement dans la fiche carte**), fiche univers & variantes, et suivi complet des cotes et decks.
 
 ---
 
@@ -23,8 +23,8 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 <table>
   <tr>
     <td align="center"><img src="docs/images/v13_storage_settings.png" width="210" alt="Stockage & Cache Images WebP" /><br /><sub><b>Stockage & Cache Images (v1.3)</b></sub></td>
-    <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Mode Musée" /><br /><sub><b>Demacia Clair & Mode Musée</b></sub></td>
-    <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair (prix visibles)" /><br /><sub><b>Catalogue (prix conservés)</b></sub></td>
+    <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Galerie du collectionneur" /><br /><sub><b>Demacia Clair & Galerie du collectionneur</b></sub></td>
+    <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair" /><br /><sub><b>Catalogue (sans prix)</b></sub></td>
     <td align="center"><img src="docs/images/v12_catalog_regions.png" width="210" alt="Exploration par Régions & Champions" /><br /><sub><b>Explorer : Régions & Champions</b></sub></td>
   </tr>
   <tr>
@@ -59,8 +59,8 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 - **Transitions fluides & Domaines invariants** : animation des couleurs (`300 ms`) sans recréer l'Activity ni casser les `SharedTransitionLayout` ; les 6 couleurs sémantiques de **Domaine** (*Fury*, *Calm*, *Mind*, *Body*, *Chaos*, *Order*) restent inchangées.
 - **Identité d'en-tête** : motif géométrique subtil en `Canvas` (`RegionMotifBackground`) et emblème discret de la région active dans la `TopAppBar`.
 
-### 2. Mode Musée & Refonte « Fan du jeu »
-- **Mode Musée (`Masquer les prix et le ROI dans le Classeur`)** : transforme le **Classeur** (`CollectionScreen`, vitrine 3D et barre de complétion) en galerie de collectionneur (*« GALERIE DU COLLECTIONNEUR »*) sans aucune cotation ni P/L, tout en laissant les prix visibles dans le **Catalogue**, les **Decks** et la **Fiche carte**.
+### 2. Galerie collectionneur permanente & Refonte « Fan du jeu »
+- **Prix réservés à la Fiche carte** : les prix, valorisations, ROI et P/L ne sont affichés **que dans la Fiche carte** (avec l'historique des prix). Les grilles du **Catalogue** et du **Classeur**, les **Decks** et la **completion des sets** n'affichent aucune cotation. Le **Classeur** est en permanence une galerie de collectionneur (*« GALERIE DU COLLECTIONNEUR »*), sans toggle.
 - **Coups de cœur ❤️ (Room v6 + Sauvegarde JSON v3)** : bascule ❤️ sur la fiche carte, badge sur la grille, filtre rapide **Favoris**, et migration `MIGRATION_5_6` rétrocompatible.
 - **Bannière Classeur illustrée** : met en avant l'artwork de votre coup de cœur ❤️ le plus récent (ou votre pièce maîtresse) — touchez la bannière pour faire défiler vos favoris.
 - **Exploration Catalogue par Régions & Champions** : tiroir compact `Explorer : Régions (13) | Champions` illustré par les artworks et emblèmes, plus états vides/synchro illustrés par une carte aléatoire et son texte d'ambiance.
@@ -133,7 +133,7 @@ app/src/main/java/com/riftbound/vault/
     ├── components/      # RegionThemeSelector, RegionAndChampionBrowser,
     │                    # FloatingHextechNavBar (Haze), Interactive3DCard, BinderFlipPager,
     │                    # CardFilterBottomSheet, VicoCharts, DeckAnalyticsCard, etc.
-    ├── screens/         # CollectionScreen (Hero + Mode Musée), CatalogScreen, DecksScreen,
+    ├── screens/         # CollectionScreen (Hero galerie collectionneur), CatalogScreen, DecksScreen,
     │                    # DeckDetailScreen, CardDetailScreen, SettingsScreen
     └── viewmodel/       # MainViewModel, DecksViewModel, CardDetailViewModel
 ```

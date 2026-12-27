@@ -91,6 +91,14 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v8 / Coil 3 
 
 ---
 
+## Scan de carte par photo
+- **Photo ou galerie** : capture avec l’application caméra externe ou sélection d’une image existante, sans permission caméra dans Vault.
+- **OCR local** : ML Kit Text Recognition sur l’appareil, avec décodage borné et prise en charge de la rotation EXIF.
+- **Identification conservatrice** : noms normalisés et identifiants de carte ; une correspondance unique ouvre la Fiche carte, plusieurs variantes affichent des candidats.
+- **Collection protégée** : le scan ne modifie ni les exemplaires, ni le journal, ni les decks.
+
+---
+
 ## Installer l'application (`v1.4.0`)
 
 1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.4.0) du dépôt GitHub.

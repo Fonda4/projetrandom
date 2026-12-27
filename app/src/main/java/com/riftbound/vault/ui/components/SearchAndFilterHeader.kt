@@ -74,7 +74,8 @@ fun SearchAndFilterHeader(
     modifier: Modifier = Modifier,
     cardTypes: List<String> = CardFilterEngine.CANONICAL_CARD_TYPES,
     showOwnershipFilter: Boolean = false,
-    resultCount: Int? = null
+    resultCount: Int? = null,
+    onScanCard: (() -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +117,16 @@ fun SearchAndFilterHeader(
                 ),
                 modifier = Modifier.weight(1f)
             )
+
+            if (onScanCard != null) {
+                IconButton(onClick = onScanCard) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_photo_camera),
+                        contentDescription = "Scanner une carte",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
             // Filter Studio button with live active badge count
             Box {

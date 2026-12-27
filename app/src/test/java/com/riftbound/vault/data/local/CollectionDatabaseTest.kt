@@ -23,6 +23,7 @@ import com.riftbound.vault.data.repository.PriceHistoryRecorder
 import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
+import com.riftbound.vault.domain.model.CardScanMatchResult
 import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.DeckAddResult
 import com.riftbound.vault.domain.model.DeckFormat
@@ -114,6 +115,28 @@ class CollectionDatabaseTest {
 
         collectionDao.adjustQuantity("c1", "NORMAL", "NM", "FR", delta = -1, nowMs = 300L)
         assertTrue(collectionDao.getAllOwned().isEmpty())
+    }
+
+    @Test
+    fun `scan matching reads catalog without changing owned cards`() = runTest {
+        val cardEntity = CardEntity("c1", "ogn-001-298", "1001", "OGN", "Origins", 1, "Garen", "Garen", "Rare", "Champion", null, "Order", "", 5, 5, 1, null, null, "", null, "portrait", false, false, false, null)
+        db.catalogDao().upsertCards(listOf(cardEntity))
+        db.collectionDao().adjustQuantity("c1", "NORMAL", "NM", "FR", delta = 1, nowMs = 100L)
+        val repo = buildRepo(
+            catalogDataSource = object : CatalogDataSource {
+                override suspend fun fetchSets() = emptyList<CardSetEntity>()
+                override suspend fun fetchAllCards(onProgress: ((Int, Int) -> Unit)?) = emptyList<CardEntity>()
+            },
+            priceDataSource = object : PriceDataSource {
+                override val sourceId = "FAKE"
+                override suspend fun fetchPrices(sets: List<CardSetEntity>, cards: List<CardEntity>, targetSetIds: Set<String>?) = emptyList<CardPriceEntity>()
+            }
+        )
+
+        val result = repo.matchScannedCard("OGN-001-298")
+
+        assertEquals("c1", (result as CardScanMatchResult.Matched).card.id)
+        assertEquals(1, db.collectionDao().getAllOwned().single().quantity)
     }
 
     @Test

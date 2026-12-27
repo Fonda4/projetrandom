@@ -94,8 +94,9 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v8 / Coil 3 
 ## Installer l'application (`v1.4.0`)
 
 1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.4.0) du dépôt GitHub.
-2. Téléchargez **`RiftboundVault-v1.4.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte grâce aux migrations Room `1 → 8`).
-3. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
+2. Téléchargez **`RiftboundVault-v1.4.0-unsigned.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — migrations Room `1 → 8`).
+3. **Attention : cet APK est non signé** et ne peut pas être installé comme mise à niveau d’une version signée.
+4. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
 
 ---
 

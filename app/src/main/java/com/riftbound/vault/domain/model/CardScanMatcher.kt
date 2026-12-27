@@ -13,12 +13,8 @@ sealed interface CardScanMatchResult {
 object CardScanMatcher {
     private const val MAX_TEXT_LENGTH = 12_000
     private const val MAX_CANDIDATES = 8
-    private const val SCORE_TOLERANCE = 5
-    private const val IDENTIFIER_SCORE = 100
-    private const val DISPLAY_SCORE = 95
-    private const val NAME_SCORE = 90
-    private const val CLEAN_NAME_SCORE = 85
-    private const val BASE_NAME_SCORE = 75
+    private const val MIN_IDENTIFIER_LENGTH = 4
+    private const val MIN_NAME_LENGTH = 3
 
     fun match(rawText: String, cards: List<RiftCard>): CardScanMatchResult {
         if (rawText.isBlank()) return CardScanMatchResult.Empty
@@ -27,59 +23,53 @@ object CardScanMatcher {
         val text = rawText.take(MAX_TEXT_LENGTH)
         val normalizedText = normalize(text)
         val compactText = normalizeIdentifier(text)
+
         val fullIdentifierMatches = cards.filter { card ->
             val key = normalizeIdentifier(card.riftboundId)
-            key.length >= 4 && compactText.contains(key)
+            key.length >= MIN_IDENTIFIER_LENGTH && compactText.contains(key)
         }
-        if (fullIdentifierMatches.size == 1) {
-            return CardScanMatchResult.Matched(fullIdentifierMatches.first())
+        if (fullIdentifierMatches.isNotEmpty()) return resultFor(fullIdentifierMatches)
+
+        val displayMatches = cards.filter { card ->
+            val key = normalizeIdentifier(card.displayNumber)
+            key.length >= MIN_IDENTIFIER_LENGTH && compactText.contains(key)
         }
-        if (fullIdentifierMatches.size > 1) {
-            return CardScanMatchResult.Ambiguous(fullIdentifierMatches.take(MAX_CANDIDATES))
-        }
+        if (displayMatches.isNotEmpty()) return resultFor(displayMatches)
 
-        val scoredCards = cards.mapNotNull { card ->
-            val score = scoreCard(card, normalizedText, compactText)
-            if (score > 0) ScoredCard(card, score) else null
-        }.sortedWith(
-            compareByDescending<ScoredCard> { it.score }.thenBy { it.card.id }
-        )
-
-        if (scoredCards.isEmpty()) return CardScanMatchResult.NotFound
-
-        val bestScore = scoredCards.first().score
-        val best = scoredCards.takeWhile { it.score >= bestScore - SCORE_TOLERANCE }
-        return if (best.size == 1) {
-            CardScanMatchResult.Matched(best.first().card)
-        } else {
-            CardScanMatchResult.Ambiguous(best.take(MAX_CANDIDATES).map { it.card })
-        }
-    }
-
-    private fun scoreCard(card: RiftCard, normalizedText: String, compactText: String): Int {
-        var score = 0
-        val identifiers = listOf(
-            card.riftboundId to IDENTIFIER_SCORE,
-            card.displayNumber to DISPLAY_SCORE
-        )
-        identifiers.forEach { (identifier, value) ->
-            val key = normalizeIdentifier(identifier)
-            if (key.length >= 4 && compactText.contains(key)) score = maxOf(score, value)
-        }
-
-        val names = listOf(
-            card.name to NAME_SCORE,
-            card.cleanName to CLEAN_NAME_SCORE,
-            card.baseCardName to BASE_NAME_SCORE
-        )
-        names.forEach { (name, value) ->
-            val key = normalize(name)
-            if (key.length >= 3 && containsPhrase(normalizedText, key)) {
-                score = maxOf(score, value)
+        val nameMatches = cards.mapNotNull { card ->
+            val fullKey = normalize(card.name)
+            val cleanKey = normalize(card.cleanName)
+            val baseKey = normalize(card.baseCardName)
+            val fullMatch = matches(normalizedText, fullKey)
+            val nameMatch = fullMatch || matches(normalizedText, cleanKey) || matches(normalizedText, baseKey)
+            if (!nameMatch) {
+                null
+            } else {
+                NameMatch(card, variantSpecific = fullMatch && fullKey != baseKey)
             }
         }
-        return score
+        if (nameMatches.isEmpty()) return CardScanMatchResult.NotFound
+
+        val variantMatches = nameMatches.filter { it.variantSpecific }
+        val candidates = if (variantMatches.isEmpty()) {
+            nameMatches.map { it.card }
+        } else {
+            variantMatches.map { it.card }
+        }
+        return resultFor(candidates)
     }
+
+    private fun resultFor(cards: List<RiftCard>): CardScanMatchResult {
+        val distinctCards = cards.distinctBy { it.id }
+        return if (distinctCards.size == 1) {
+            CardScanMatchResult.Matched(distinctCards.first())
+        } else {
+            CardScanMatchResult.Ambiguous(distinctCards.take(MAX_CANDIDATES))
+        }
+    }
+
+    private fun matches(text: String, key: String): Boolean =
+        key.length >= MIN_NAME_LENGTH && containsPhrase(text, key)
 
     private fun containsPhrase(text: String, phrase: String): Boolean =
         " $text ".contains(" $phrase ")
@@ -95,5 +85,5 @@ object CardScanMatcher {
     private fun normalizeIdentifier(value: String): String =
         value.uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9]"), "")
 
-    private data class ScoredCard(val card: RiftCard, val score: Int)
+    private data class NameMatch(val card: RiftCard, val variantSpecific: Boolean)
 }

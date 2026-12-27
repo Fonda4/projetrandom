@@ -39,6 +39,46 @@ class CardScanMatcherTest {
     }
 
     @Test
+    fun `variant name and display number resolve exact card`() {
+        val exact = card(
+            id = "exact",
+            name = "Fury Rune (R01c)",
+            cleanName = "Fury Rune",
+            setId = "GRFT",
+            riftboundId = "grft-001-123"
+        )
+        val other = card(
+            id = "other",
+            name = "Fury Rune",
+            collectorNumber = 7,
+            riftboundId = "ogn-007-123"
+        )
+        val result = CardScanMatcher.match("Fury Rune (R01c)\nGRFT-001", listOf(exact, other))
+
+        assertEquals("exact", (result as CardScanMatchResult.Matched).card.id)
+    }
+
+    @Test
+    fun `variant name alone resolves exact variant`() {
+        val exact = card(
+            id = "exact",
+            name = "Fury Rune (R01c)",
+            cleanName = "Fury Rune",
+            setId = "GRFT",
+            riftboundId = "grft-001-123"
+        )
+        val other = card(
+            id = "other",
+            name = "Fury Rune",
+            collectorNumber = 7,
+            riftboundId = "ogn-007-123"
+        )
+        val result = CardScanMatcher.match("Fury Rune (R01c)", listOf(exact, other))
+
+        assertEquals("exact", (result as CardScanMatchResult.Matched).card.id)
+    }
+
+    @Test
     fun `shared base name returns candidates`() {
         val normal = card(id = "c1", name = "Garen")
         val alternate = card(
@@ -73,13 +113,14 @@ class CardScanMatcherTest {
         name: String,
         cleanName: String = name,
         collectorNumber: Int = 1,
+        setId: String = "OGN",
         riftboundId: String = "ogn-001-298",
         alternate: Boolean = false
     ) = RiftCard(
         id = id,
         riftboundId = riftboundId,
         tcgplayerId = null,
-        setId = "OGN",
+        setId = setId,
         setLabel = "Origins",
         collectorNumber = collectorNumber,
         name = name,

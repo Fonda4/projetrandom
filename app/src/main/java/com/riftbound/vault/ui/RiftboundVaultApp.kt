@@ -676,6 +676,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         relatedCards = relatedCards,
                                         onBack = { navController.popBackStack() },
                                         onToggleFavorite = detailViewModel::toggleFavorite,
+                                        onUpdateJournalNote = detailViewModel::updateJournalNote,
                                         onAdjustCopy = { p, c, l, d -> detailViewModel.adjustCopy(p, c, l, d) },
                                         onSaveCopy = { p, c, l, q, price, currency ->
                                             detailViewModel.saveCopy(p, c, l, q, price, currency)

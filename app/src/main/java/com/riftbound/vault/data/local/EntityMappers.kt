@@ -87,7 +87,8 @@ fun OwnedCardEntity.toDomain(): OwnedCopy = OwnedCopy(
     quantity = quantity,
     purchasePrice = purchasePrice,
     updatedAt = updatedAt,
-    purchaseCurrency = purchaseCurrency
+    purchaseCurrency = purchaseCurrency,
+    acquiredAt = acquiredAt
 )
 
 fun OwnedCopy.toEntity(): OwnedCardEntity = OwnedCardEntity(
@@ -98,7 +99,8 @@ fun OwnedCopy.toEntity(): OwnedCardEntity = OwnedCardEntity(
     quantity = quantity,
     purchasePrice = purchasePrice,
     updatedAt = updatedAt,
-    purchaseCurrency = purchaseCurrency
+    purchaseCurrency = purchaseCurrency,
+    acquiredAt = acquiredAt
 )
 
 fun CardPriceEntity.toDomain(): ResalePrice = ResalePrice(

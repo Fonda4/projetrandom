@@ -38,7 +38,7 @@ Riftbound Vault suit le pattern **MVVM** (Model-View-ViewModel) avec une archite
 - **Engines** : Filtrage, tri, formatage (Kotlin pur, testable)
 
 ### 3. Data Layer (`data/`)
-- **local/** : Room Database (v6), DAO, Entities, Preferences
+- **local/** : Room Database (v8), DAO, Entities, Preferences, CardJournalDao
 - **remote/** : Sources réseau (Riftcodex, TCGCSV, FX, HttpClient)
 - **repository/** : Repository pattern (CollectionRepository, Backup)
 - **image/** : Coil 3, cache 2-niveaux, WebP, offline store
@@ -65,7 +65,7 @@ UI Event → ViewModel → Repository → DAO/DataSource → Room/Network
 | Repository | CollectionRepository abstrait les sources |
 | Dependency Injection | AppContainer manuel avec lazy |
 | Cache 2-niveaux | Coil (mémoire + disque) + Offline Store |
-| Migrations Room | MIGRATION_1_2 → MIGRATION_5_6 |
+| Migrations Room | MIGRATION_1_2 → MIGRATION_7_8 |
 
 ## Sécurité
 

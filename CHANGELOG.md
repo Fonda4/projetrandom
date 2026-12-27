@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chips translucides Demacia avec alpha insuffisant
 - Badges et contrôles DeckDetail avec touch targets < 48dp
 
+## [1.4.0] - 2026-12-27
+### Added
+- Journal de collection : note unique par carte et date d'acquisition automatique dans la Fiche carte
+- Sauvegarde JSON v5 avec notes de journal et dates d'acquisition, lecture des versions antérieures conservée
+
+### Changed
+- Prix, valorisations, ROI et P/L visibles uniquement dans la Fiche carte ; suppression du toggle Mode Musée et de la preference hideCollectionPrices
+- Room v8 avec migration 7 → 8 pour card_journal et acquiredAt
+
 ## [1.3.0] - 2024-12-23
 ### Added
 - 2-tier WebP image storage optimization (THUMBNAIL 360px / HD 744×1039)

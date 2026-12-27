@@ -46,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -102,6 +103,7 @@ import com.riftbound.vault.ui.components.RulesTextComposeFormatter
 import com.riftbound.vault.ui.components.RegionCrestBadge
 import com.riftbound.vault.ui.components.cardHeroSharedElement
 import com.riftbound.vault.ui.components.rememberCardImageRequest
+import com.riftbound.vault.ui.components.formatDate
 import com.riftbound.vault.ui.components.formatSignedMoneyDelta
 import com.riftbound.vault.ui.components.formatTimestamp
 import com.riftbound.vault.ui.components.formatValuation
@@ -143,7 +145,8 @@ fun CardDetailScreen(
     onToggleFavorite: () -> Unit = {},
     onFilterByRegion: ((String) -> Unit)? = null,
     onFilterByChampion: ((String) -> Unit)? = null,
-    onOpenCard: (String) -> Unit = {}
+    onOpenCard: (String) -> Unit = {},
+    onUpdateJournalNote: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -751,6 +754,13 @@ fun CardDetailScreen(
                         }
                     }
 
+                    JournalSection(
+                        cardId = card.id,
+                        note = detail.journalNote,
+                        acquiredAt = detail.acquiredAt,
+                        onSave = onUpdateJournalNote
+                    )
+
                     // Price History Line Chart
                     PriceHistoryCard(
                         history = priceHistory,
@@ -1047,6 +1057,50 @@ fun CardDetailScreen(
             onDeleteAlert = onDeleteWatchlistAlert,
             onDismiss = { showWatchlistDialog = false }
         )
+    }
+}
+
+@Composable
+internal fun JournalSection(
+    cardId: String,
+    note: String?,
+    acquiredAt: Long?,
+    onSave: (String) -> Unit
+) {
+    var draft by remember(cardId, note) { mutableStateOf(note.orEmpty()) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "JOURNAL DE LA CARTE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                text = "Date d’acquisition : ${formatDate(acquiredAt)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = { Text("Note du journal") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+            Button(onClick = { onSave(draft) }) {
+                Text("Enregistrer la note")
+            }
+        }
     }
 }
 

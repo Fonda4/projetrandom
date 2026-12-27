@@ -1,10 +1,12 @@
 package com.riftbound.vault.data.repository
 
+import com.riftbound.vault.data.local.dao.CardJournalDao
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
 import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.ExhibitionDao
+import com.riftbound.vault.data.local.entity.CardJournalEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.ExhibitionCardEntity
 import com.riftbound.vault.data.local.entity.ExhibitionEntity
@@ -28,7 +30,8 @@ internal class CollectionBackupManager(
     private val json: Json,
     private val transactionRunner: suspend (suspend () -> Unit) -> Unit,
     private val exhibitionDao: ExhibitionDao,
-    private val favoriteDao: FavoriteDao? = null
+    private val favoriteDao: FavoriteDao? = null,
+    private val cardJournalDao: CardJournalDao? = null
 ) {
     private val exportJson: Json = Json(json) { encodeDefaults = true }
 
@@ -40,12 +43,13 @@ internal class CollectionBackupManager(
             val specializedDecks = deckDao.getAllDecks().filter { !it.isGeneral }
             val deckLinksByDeck = deckDao.getAllDeckCards().groupBy { it.deckId }
             val favorites = favoriteDao?.getAllFavorites().orEmpty()
+            val journals = cardJournalDao?.getAllJournals().orEmpty()
             val exhibitions = exhibitionDao.getAllExhibitions()
             val exhibitionLinksByExhibition = exhibitionDao.getAllExhibitionCards()
                 .groupBy { it.exhibitionId }
 
             backup = CollectionBackupDto(
-                formatVersion = 4,
+                formatVersion = 5,
                 exportedAt = System.currentTimeMillis(),
                 items = owned.map { entity ->
                     CollectionBackupItemDto(
@@ -56,7 +60,8 @@ internal class CollectionBackupManager(
                         language = entity.language,
                         quantity = entity.quantity,
                         purchasePrice = entity.purchasePrice,
-                        purchaseCurrency = entity.purchaseCurrency
+                        purchaseCurrency = entity.purchaseCurrency,
+                        acquiredAt = entity.acquiredAt
                     )
                 },
                 decks = specializedDecks.map { deck ->
@@ -81,6 +86,14 @@ internal class CollectionBackupManager(
                 },
                 favoriteCardIds = favorites.map { it.cardId },
                 favoriteRiftboundIds = favorites.map { cardsById[it.cardId]?.riftboundId.orEmpty() },
+                journal = journals.map { entity ->
+                    CardJournalBackupDto(
+                        cardId = entity.cardId,
+                        riftboundId = cardsById[entity.cardId]?.riftboundId.orEmpty(),
+                        note = entity.note,
+                        updatedAt = entity.updatedAt
+                    )
+                },
                 exhibitions = exhibitions.map { exhibition ->
                     val links = exhibitionLinksByExhibition[exhibition.id].orEmpty().sortedBy { it.position }
                     val cardIds = links.map { it.cardId }
@@ -103,7 +116,7 @@ internal class CollectionBackupManager(
 
     suspend fun importCollectionJson(rawJson: String, replaceExisting: Boolean): Int {
         val backup = json.decodeFromString<CollectionBackupDto>(rawJson.stripJsonBom())
-        require(backup.formatVersion in 1..4) {
+        require(backup.formatVersion in 1..5) {
             "Version de sauvegarde non prise en charge : ${backup.formatVersion}."
         }
         val allCards = catalogDao.getAllCards()
@@ -135,7 +148,8 @@ internal class CollectionBackupManager(
                 quantity = item.quantity,
                 purchasePrice = sanitizedPrice,
                 updatedAt = now,
-                purchaseCurrency = currency
+                purchaseCurrency = currency,
+                acquiredAt = item.acquiredAt.takeIf { it > 0L } ?: now
             )
         }
 
@@ -198,6 +212,18 @@ internal class CollectionBackupManager(
             )
         }.distinctBy { it.cardId }
 
+        val preparedJournals = backup.journal.orEmpty().mapIndexedNotNull { index, journalDto ->
+            if (journalDto.note.isBlank()) return@mapIndexedNotNull null
+            val resolvedCard = byId[journalDto.cardId]
+                ?: journalDto.riftboundId.takeIf { it.isNotBlank() }?.let { byRiftboundId[it.uppercase()] }
+                ?: return@mapIndexedNotNull null
+            CardJournalEntity(
+                cardId = resolvedCard.id,
+                note = journalDto.note,
+                updatedAt = journalDto.updatedAt.takeIf { it > 0L } ?: (now - index).coerceAtLeast(1L)
+            )
+        }.distinctBy { it.cardId }
+
         val exhibitionDtos = backup.exhibitions.orEmpty()
         val preparedExhibitions = exhibitionDtos.mapNotNull { exhibitionDto ->
             if (exhibitionDto.cardIds.isEmpty()) return@mapNotNull null
@@ -240,6 +266,9 @@ internal class CollectionBackupManager(
                 collectionDao.clearAllOwned()
                 deckDao.clearAllSpecializedDecks()
                 favoriteDao?.clearAllFavorites()
+                if (backup.formatVersion >= 5 && backup.journal != null) {
+                    cardJournalDao?.clearAllJournals()
+                }
             }
             if (replaceExisting && backup.formatVersion >= 4 && backup.exhibitions != null) {
                 exhibitionDao.deleteAllExhibitions()
@@ -249,6 +278,9 @@ internal class CollectionBackupManager(
             }
             if (favoriteEntities.isNotEmpty()) {
                 favoriteDao?.upsertFavorites(favoriteEntities)
+            }
+            if (preparedJournals.isNotEmpty()) {
+                cardJournalDao?.upsertJournals(preparedJournals)
             }
             preparedDecks.forEach { (deckEntity, deckIdPairs, qtyZones) ->
                 deckDao.upsertDeck(deckEntity)

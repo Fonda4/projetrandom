@@ -95,7 +95,8 @@ data class OwnedCopy(
     val quantity: Int,
     val purchasePrice: Double?,
     val updatedAt: Long,
-    val purchaseCurrency: String = "EUR"
+    val purchaseCurrency: String = "EUR",
+    val acquiredAt: Long = 0L
 )
 
 data class ResalePrice(
@@ -155,7 +156,9 @@ data class CardWithCollection(
     val eurPerUsdRate: Double,
     val valuationBasis: ValuationBasis = ValuationBasis.MARKET,
     val isFavorite: Boolean = false,
-    val favoritedAt: Long? = null
+    val favoritedAt: Long? = null,
+    val journalNote: String? = null,
+    val acquiredAt: Long? = null
 ) {
     val totalQuantity: Int = ownedCopies.sumOf { it.quantity }
 

@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.riftbound.vault.data.local.dao.CardJournalDao
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
@@ -14,6 +15,7 @@ import com.riftbound.vault.data.local.dao.ExhibitionDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
 import com.riftbound.vault.data.local.entity.CardEntity
+import com.riftbound.vault.data.local.entity.CardJournalEntity
 import com.riftbound.vault.data.local.entity.CardPriceEntity
 import com.riftbound.vault.data.local.entity.CardSetEntity
 import com.riftbound.vault.data.local.entity.DeckCardEntity
@@ -31,6 +33,7 @@ import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
         CardSetEntity::class,
         CardEntity::class,
         OwnedCardEntity::class,
+        CardJournalEntity::class,
         CardPriceEntity::class,
         DeckEntity::class,
         DeckCardEntity::class,
@@ -41,7 +44,7 @@ import com.riftbound.vault.data.local.entity.WatchlistAlertEntity
         ExhibitionEntity::class,
         ExhibitionCardEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class RiftboundDatabase : RoomDatabase() {
@@ -51,6 +54,7 @@ abstract class RiftboundDatabase : RoomDatabase() {
     abstract fun deckDao(): DeckDao
     abstract fun priceHistoryDao(): PriceHistoryDao
     abstract fun favoriteDao(): FavoriteDao
+    abstract fun cardJournalDao(): CardJournalDao
     abstract fun exhibitionDao(): ExhibitionDao
 
     companion object {
@@ -248,13 +252,31 @@ abstract class RiftboundDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `owned_cards` ADD COLUMN `acquiredAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `owned_cards` SET `acquiredAt` = `updatedAt`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `card_journal` (
+                        `cardId` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`cardId`),
+                        FOREIGN KEY(`cardId`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): RiftboundDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 RiftboundDatabase::class.java,
                 "riftbound_vault.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

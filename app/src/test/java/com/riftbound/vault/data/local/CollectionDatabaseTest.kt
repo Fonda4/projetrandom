@@ -81,6 +81,7 @@ class CollectionDatabaseTest {
             priceDao = db.priceDao(),
             deckDao = db.deckDao(),
             favoriteDao = db.favoriteDao(),
+            cardJournalDao = db.cardJournalDao(),
             prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
             catalogDataSource = catalogDataSource,
             tcgcsvPriceDataSource = priceDataSource,
@@ -209,7 +210,7 @@ class CollectionDatabaseTest {
     }
 
     @Test
-    fun `migration 1 to 7 validates cleanly with Room`() {
+    fun `migration 1 to 8 validates cleanly with Room`() {
         val dbName = "test_full_migration_1_4.db"
         context.deleteDatabase(dbName)
 
@@ -240,7 +241,7 @@ class CollectionDatabaseTest {
         )
         helper.writableDatabase.close()
 
-        // Let Room run MIGRATION_1_2 through MIGRATION_6_7 and validate v7 schema integrity!
+        // Let Room run MIGRATION_1_2 through MIGRATION_7_8 and validate v8 schema integrity!
         val migratedDb = Room.databaseBuilder(context, RiftboundDatabase::class.java, dbName)
             .addMigrations(
                 RiftboundDatabase.MIGRATION_1_2,
@@ -248,17 +249,19 @@ class CollectionDatabaseTest {
                 RiftboundDatabase.MIGRATION_3_4,
                 RiftboundDatabase.MIGRATION_4_5,
                 RiftboundDatabase.MIGRATION_5_6,
-                RiftboundDatabase.MIGRATION_6_7
+                RiftboundDatabase.MIGRATION_6_7,
+                RiftboundDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
 
         val cursor = migratedDb.openHelper.readableDatabase.query(
-            "SELECT quantity, purchaseCurrency FROM owned_cards WHERE cardId = 'c1'"
+            "SELECT quantity, purchaseCurrency, acquiredAt FROM owned_cards WHERE cardId = 'c1'"
         )
         assertTrue(cursor.moveToFirst())
         assertEquals(2, cursor.getInt(0))
         assertEquals("EUR", cursor.getString(1))
+        assertEquals(500L, cursor.getLong(2))
         cursor.close()
 
         val deckCursor = migratedDb.openHelper.readableDatabase.query("SELECT id, isGeneral, deckFormat FROM decks")
@@ -278,7 +281,7 @@ class CollectionDatabaseTest {
         indexCursor.close()
         assertTrue(hasCardIdIndex)
 
-        // Verify v5, v6 & v7 tables and primaryRegion backfill work post-migration
+        // Verify v5 to v8 tables and primaryRegion backfill work post-migration
         runBlocking {
             migratedDb.priceHistoryDao().observePortfolioSnapshots().first()
             assertEquals("Demacia", migratedDb.catalogDao().getCardById("c1")?.primaryRegion)
@@ -287,6 +290,7 @@ class CollectionDatabaseTest {
             assertTrue(migratedDb.favoriteDao().getFavorite("c1") != null)
             assertEquals(0, migratedDb.exhibitionDao().getAllExhibitions().size)
             assertEquals(0, migratedDb.exhibitionDao().getAllExhibitionCards().size)
+            assertEquals(0, migratedDb.cardJournalDao().getAllJournals().size)
         }
 
         migratedDb.close()

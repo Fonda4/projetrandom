@@ -69,6 +69,7 @@ class ViewModelsTest {
             priceDao = db.priceDao(),
             deckDao = db.deckDao(),
             favoriteDao = db.favoriteDao(),
+            cardJournalDao = db.cardJournalDao(),
             prefsRepo = UserPreferencesRepository(context, InMemorySecretStore()),
             catalogDataSource = object : CatalogDataSource {
                 override suspend fun fetchSets() = emptyList<CardSetEntity>()

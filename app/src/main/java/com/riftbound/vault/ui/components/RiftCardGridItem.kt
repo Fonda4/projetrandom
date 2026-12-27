@@ -53,15 +53,12 @@ import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.DangerRed
 import com.riftbound.vault.ui.theme.FoilPurple
 import com.riftbound.vault.ui.theme.HextechGold
-import com.riftbound.vault.ui.theme.HextechGoldLight
-import com.riftbound.vault.ui.theme.PositiveGreen
 import com.valentinilk.shimmer.Shimmer
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RiftCardGridItem(
     item: CardWithCollection,
-    showTotalOwnedPrice: Boolean,
     onCardClick: () -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
@@ -70,21 +67,10 @@ fun RiftCardGridItem(
     sharedShimmer: Shimmer? = null,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    hidePrices: Boolean = false
+    onLongClick: (() -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val card = item.card
-    val valuation = if (showTotalOwnedPrice && item.totalQuantity > 0) {
-        item.primaryOwnedValuation
-    } else {
-        item.catalogUnitPrice
-    }
-    val priceText = formatValuation(
-        valuation = valuation,
-        currency = item.displayCurrency,
-        useTotalForOwned = showTotalOwnedPrice && item.totalQuantity > 0
-    )
 
     val domainStyle = remember(card.domains) { ArcaneDomainPalette.forCard(card) }
     val cardBackdrop = remember(card.id, card.domains) { ArcaneDomainPalette.cardBackgroundBrush(card) }
@@ -259,33 +245,6 @@ fun RiftCardGridItem(
                     }
                 }
 
-                // Bottom-right price pill with WCAG AA contrast + illiquidity mark (hidden in Mode Musée)
-                if (!hidePrices) {
-                    Surface(
-                        color = Color(0xE60A101F),
-                        shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
-                        border = BorderStroke(0.75.dp, domainStyle.glow.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(if (compact) 4.dp else 6.dp)
-                    ) {
-                        Text(
-                            text = if (valuation.isIlliquid && valuation.unitPriceInDisplayCurrency != null) {
-                                "⚠ $priceText"
-                            } else {
-                                priceText
-                            },
-                            style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp) else MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = when {
-                                valuation.unitPriceInDisplayCurrency == null -> Color(0xFFCBD5E1)
-                                valuation.isIlliquid -> HextechGoldLight
-                                else -> PositiveGreen
-                            },
-                            modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 2.dp else 3.dp)
-                        )
-                    }
-                }
             }
 
             // Arcane Vibrant domain accent divider bar

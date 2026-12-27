@@ -97,7 +97,8 @@ class ExhibitionRepositoryTest {
         json = RiftcodexCatalogDataSource.defaultJson,
         transactionRunner = { block -> db.withTransaction { block() } },
         favoriteDao = db.favoriteDao(),
-        exhibitionDao = db.exhibitionDao()
+        exhibitionDao = db.exhibitionDao(),
+        cardJournalDao = db.cardJournalDao()
     )
 
     @Test
@@ -155,7 +156,7 @@ class ExhibitionRepositoryTest {
     }
 
     @Test
-    fun `backup v4 round trip restores exhibitions and their order`() = runTest {
+    fun `backup v5 round trip restores exhibitions and their order`() = runTest {
         db.catalogDao().upsertCards(listOf(card("c1", "ogn-001"), card("c2", "ogn-002")))
         own("c1")
         own("c2")
@@ -168,7 +169,7 @@ class ExhibitionRepositoryTest {
         )
 
         val exported = backupManager().exportCollectionJson()
-        assertTrue(exported.contains("\"formatVersion\":4"))
+        assertTrue(exported.contains("\"formatVersion\":5"))
         db.exhibitionDao().deleteAllExhibitions()
         backupManager().importCollectionJson(exported, replaceExisting = true)
 
@@ -207,7 +208,7 @@ class ExhibitionRepositoryTest {
 
         try {
             backupManager().importCollectionJson(
-                """{"formatVersion":5,"exportedAt":1}""",
+                """{"formatVersion":6,"exportedAt":1}""",
                 replaceExisting = false
             )
             fail("Une version future doit être refusée")

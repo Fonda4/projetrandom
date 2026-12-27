@@ -46,7 +46,6 @@ data class UserPreferences(
     val lastFxSyncAt: Long = 0L,
     val manualFxOverride: Boolean = false,
     val regionTheme: RegionTheme = RegionTheme.HEXTECH,
-    val hideCollectionPrices: Boolean = false,
     val imageCacheLimit: ImageCacheSizeLimit = ImageCacheSizeLimit.DEFAULT,
     val imageDataSaverEnabled: Boolean = true
 ) {
@@ -107,7 +106,6 @@ class UserPreferencesRepository(
         val LAST_FX_SYNC = longPreferencesKey("last_fx_sync_at")
         val MANUAL_FX_OVERRIDE = booleanPreferencesKey("manual_fx_override")
         val REGION_THEME = stringPreferencesKey("region_theme")
-        val HIDE_COLLECTION_PRICES = booleanPreferencesKey("hide_collection_prices")
         val IMAGE_CACHE_LIMIT_MB = intPreferencesKey("image_cache_limit_mb")
         val IMAGE_DATA_SAVER_ENABLED = booleanPreferencesKey("image_data_saver_enabled")
     }
@@ -154,7 +152,6 @@ class UserPreferencesRepository(
             lastFxSyncAt = prefs[Keys.LAST_FX_SYNC] ?: 0L,
             manualFxOverride = prefs[Keys.MANUAL_FX_OVERRIDE] ?: false,
             regionTheme = RegionTheme.fromId(prefs[Keys.REGION_THEME]),
-            hideCollectionPrices = prefs[Keys.HIDE_COLLECTION_PRICES] ?: false,
             imageCacheLimit = ImageCacheSizeLimit.fromMb(prefs[Keys.IMAGE_CACHE_LIMIT_MB]),
             imageDataSaverEnabled = prefs[Keys.IMAGE_DATA_SAVER_ENABLED] ?: true
         )
@@ -263,10 +260,6 @@ class UserPreferencesRepository(
 
     suspend fun setRegionTheme(theme: RegionTheme) {
         context.dataStore.edit { it[Keys.REGION_THEME] = theme.id }
-    }
-
-    suspend fun setHideCollectionPrices(hide: Boolean) {
-        context.dataStore.edit { it[Keys.HIDE_COLLECTION_PRICES] = hide }
     }
 
     suspend fun setImageCacheLimit(limit: ImageCacheSizeLimit) {

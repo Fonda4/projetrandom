@@ -25,5 +25,7 @@ data class OwnedCardEntity(
     val purchasePrice: Double?,
     val updatedAt: Long,
     @ColumnInfo(defaultValue = "EUR")
-    val purchaseCurrency: String = "EUR"
+    val purchaseCurrency: String = "EUR",
+    @ColumnInfo(defaultValue = "0")
+    val acquiredAt: Long = 0L
 )

@@ -50,6 +50,15 @@ fun formatTimestamp(timestampMs: Long?, locale: Locale = Locale.getDefault()): S
     }.getOrDefault("Jamais")
 }
 
+fun formatDate(timestampMs: Long?, locale: Locale = Locale.getDefault()): String {
+    if (timestampMs == null || timestampMs <= 0L) return "Non acquise"
+    return runCatching {
+        Instant.ofEpochMilli(timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy", locale))
+    }.getOrDefault("Non acquise")
+}
+
 fun formatDayEpoch(dayEpoch: Long, locale: Locale = Locale.getDefault()): String =
     runCatching {
         Instant.ofEpochMilli(dayEpoch * 86_400_000L)

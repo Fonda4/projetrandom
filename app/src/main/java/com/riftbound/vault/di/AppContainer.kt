@@ -89,6 +89,7 @@ class AppContainer(context: Context) {
             transactionRunner = { block -> database.withTransaction { block() } },
             priceHistoryDao = database.priceHistoryDao(),
             favoriteDao = database.favoriteDao(),
+            cardJournalDao = database.cardJournalDao(),
             offlineImageStore = offlineCardImageStore,
             exhibitionDao = database.exhibitionDao()
         )

@@ -1,14 +1,14 @@
-# Riftbound Vault — V1.3 (`v1.3.0`)
+# Riftbound Vault — V1.4 (`v1.4.0`)
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B-green)
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blue)
 ![Compose](https://img.shields.io/badge/Jetpack-Compose-purple)
-![Room](https://img.shields.io/badge/Room-v6-orange)
+![Room](https://img.shields.io/badge/Room-v8-orange)
 ![License](https://img.shields.io/badge/License-Community-yellow)
 
 📚 **Documentation** : [Architecture](docs/architecture.md) | [Releases](docs/releases.md) | [Changelog](CHANGELOG.md) | [Audits](docs/audits/)
 
-Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie sans prix (*Mode Musée*), fiche univers & variantes, et suivi complet des cotes et decks.
+Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v8 / Coil 3 / Vico 3.4 / WorkManager**) conçue pour les **joueurs, collectionneurs et passionnés de Runeterra** autour de **Riftbound: League of Legends TCG** — alliant personnalisation par région, galerie collectionneur permanente (prix visibles **uniquement dans la fiche carte**), journal de collection, fiche univers & variantes, et suivi complet des cotes et decks.
 
 ---
 
@@ -23,8 +23,8 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 <table>
   <tr>
     <td align="center"><img src="docs/images/v13_storage_settings.png" width="210" alt="Stockage & Cache Images WebP" /><br /><sub><b>Stockage & Cache Images (v1.3)</b></sub></td>
-    <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Mode Musée" /><br /><sub><b>Demacia Clair & Mode Musée</b></sub></td>
-    <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair (prix visibles)" /><br /><sub><b>Catalogue (prix conservés)</b></sub></td>
+    <td align="center"><img src="docs/images/v12_collection_musee.png" width="210" alt="Demacia Clair & Galerie du collectionneur" /><br /><sub><b>Demacia Clair & Galerie du collectionneur</b></sub></td>
+    <td align="center"><img src="docs/images/v12_demacia_catalog.png" width="210" alt="Catalogue Demacia Clair" /><br /><sub><b>Catalogue (sans prix)</b></sub></td>
     <td align="center"><img src="docs/images/v12_catalog_regions.png" width="210" alt="Exploration par Régions & Champions" /><br /><sub><b>Explorer : Régions & Champions</b></sub></td>
   </tr>
   <tr>
@@ -34,6 +34,14 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
     <td align="center"><img src="docs/images/simulator.png" width="210" alt="Simulateur main de départ" /><br /><sub><b>Simulateur hypergéométrique</b></sub></td>
   </tr>
 </table>
+
+---
+
+## Nouveautés V1.4 (`v1.4.0`) — Journal de collection
+- **Journal de la carte** : une note libre unique par carte, une date d’acquisition automatique et une édition dédiée dans la Fiche carte.
+- **Persistance & sauvegarde** : Room v8 avec `MIGRATION_7_8`, table `card_journal` et backup JSON v5 incluant notes et dates d’acquisition ; les sauvegardes v1 à v4 restent lisibles.
+- **Galerie collectionneur permanente** : les prix et valorisations restent visibles uniquement dans la Fiche carte, sans toggle Mode Musée.
+- **Qualité** : 87 tests unitaires, Room & Compose UI passent ; `lintDebug` ne signale aucune erreur.
 
 ---
 
@@ -59,8 +67,8 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 - **Transitions fluides & Domaines invariants** : animation des couleurs (`300 ms`) sans recréer l'Activity ni casser les `SharedTransitionLayout` ; les 6 couleurs sémantiques de **Domaine** (*Fury*, *Calm*, *Mind*, *Body*, *Chaos*, *Order*) restent inchangées.
 - **Identité d'en-tête** : motif géométrique subtil en `Canvas` (`RegionMotifBackground`) et emblème discret de la région active dans la `TopAppBar`.
 
-### 2. Mode Musée & Refonte « Fan du jeu »
-- **Mode Musée (`Masquer les prix et le ROI dans le Classeur`)** : transforme le **Classeur** (`CollectionScreen`, vitrine 3D et barre de complétion) en galerie de collectionneur (*« GALERIE DU COLLECTIONNEUR »*) sans aucune cotation ni P/L, tout en laissant les prix visibles dans le **Catalogue**, les **Decks** et la **Fiche carte**.
+### 2. Galerie collectionneur permanente & Refonte « Fan du jeu »
+- **Prix réservés à la Fiche carte** : les prix, valorisations, ROI et P/L ne sont affichés **que dans la Fiche carte** (avec l'historique des prix). Les grilles du **Catalogue** et du **Classeur**, les **Decks** et la **completion des sets** n'affichent aucune cotation. Le **Classeur** est en permanence une galerie de collectionneur (*« GALERIE DU COLLECTIONNEUR »*), sans toggle.
 - **Coups de cœur ❤️ (Room v6 + Sauvegarde JSON v3)** : bascule ❤️ sur la fiche carte, badge sur la grille, filtre rapide **Favoris**, et migration `MIGRATION_5_6` rétrocompatible.
 - **Bannière Classeur illustrée** : met en avant l'artwork de votre coup de cœur ❤️ le plus récent (ou votre pièce maîtresse) — touchez la bannière pour faire défiler vos favoris.
 - **Exploration Catalogue par Régions & Champions** : tiroir compact `Explorer : Régions (13) | Champions` illustré par les artworks et emblèmes, plus états vides/synchro illustrés par une carte aléatoire et son texte d'ambiance.
@@ -83,11 +91,12 @@ Application Android (**Kotlin / Jetpack Compose / Material 3 / Room v6 / Coil 3 
 
 ---
 
-## Installer l'application (`v1.3.0`)
+## Installer l'application (`v1.4.0`)
 
-1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.3.0) du dépôt GitHub.
-2. Téléchargez **`RiftboundVault-v1.3.0.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — mise à niveau sans perte depuis V1.0/V1.1/V1.2 grâce aux migrations Room `1 → 6`).
-3. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
+1. Rendez-vous dans l'onglet [**Releases**](../../releases/tag/v1.4.0) du dépôt GitHub.
+2. Téléchargez **`RiftboundVault-v1.4.0-unsigned.apk`** sur votre appareil Android (Android 8.0 / API 26 minimum — migrations Room `1 → 8`).
+3. **Attention : cet APK est non signé** et ne peut pas être installé comme mise à niveau d’une version signée.
+4. Autorisez l'installation depuis cette source si demandé par Android, puis ouvrez **Riftbound Vault**.
 
 ---
 
@@ -102,7 +111,7 @@ Prérequis : JDK 17+, Android SDK (`compileSdk = 37`, `targetSdk = 37`, `minSdk 
 # Compiler l'APK Release minifié (R8 + shrinkResources)
 .\gradlew.bat assembleRelease --no-daemon
 
-# Exécuter les 58 tests unitaires, Room & Compose UI (Robolectric)
+# Exécuter les tests unitaires, Room & Compose UI (Robolectric)
 .\gradlew.bat testDebugUnitTest --no-daemon
 
 # Vérifier Android Lint
@@ -119,11 +128,11 @@ app/src/main/java/com/riftbound/vault/
 │                        # CardFilterEngine (Régions/Champions/Favoris/Liées),
 │                        # DeckAnalyticsCalculator, PriceValuationCalculator, etc.
 ├── data/
-│   ├── local/           # Room Database (v6, MIGRATION_1_2 → MIGRATION_5_6), FavoriteDao,
+│   ├── local/           # Room Database (v8, MIGRATION_1_2 → MIGRATION_7_8), FavoriteDao & CardJournalDao,
 │   │                    # SecretKeyStore (AES-256-GCM), SafeJsonFileReader, Prefs
 │   ├── remote/          # HybridCatalogDataSource (Riftcodex + TCGCSV multi-sets),
 │   │                    # PriceDataSource, ExchangeRateDataSource, NetworkMonitor
-│   ├── repository/      # CollectionRepository, CollectionBackupManager (v3 + favoris),
+│   ├── repository/      # CollectionRepository, CollectionBackupManager (v5 + journal, favoris & expositions),
 │   │                    # PriceHistoryRecorder, TcgcsvLegacyReconciler
 │   └── image/           # CardImageLoader & CardImagePrefetcher (Coil 3 + emblèmes)
 ├── worker/              # PriceSyncWorker (WorkManager), WatchlistNotificationHelper
@@ -133,7 +142,7 @@ app/src/main/java/com/riftbound/vault/
     ├── components/      # RegionThemeSelector, RegionAndChampionBrowser,
     │                    # FloatingHextechNavBar (Haze), Interactive3DCard, BinderFlipPager,
     │                    # CardFilterBottomSheet, VicoCharts, DeckAnalyticsCard, etc.
-    ├── screens/         # CollectionScreen (Hero + Mode Musée), CatalogScreen, DecksScreen,
+    ├── screens/         # CollectionScreen (Hero galerie collectionneur), CatalogScreen, DecksScreen,
     │                    # DeckDetailScreen, CardDetailScreen, SettingsScreen
     └── viewmodel/       # MainViewModel, DecksViewModel, CardDetailViewModel
 ```

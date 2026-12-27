@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.SetCompletionEntry
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
@@ -48,10 +47,8 @@ import com.riftbound.vault.ui.theme.regionChrome
 @Composable
 fun SetCompletionTriggerStrip(
     summary: SetCompletionSummary,
-    currency: CurrencyPreference,
     onOpenTracker: () -> Unit,
-    modifier: Modifier = Modifier,
-    hidePrices: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     if (summary.overallTotal <= 0) return
     val posColor = MaterialTheme.regionChrome.positiveAccent
@@ -97,14 +94,6 @@ fun SetCompletionTriggerStrip(
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
             )
-            if (!hidePrices && summary.totalMissingValue > 0.0) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Reste estimé pour compléter : ~${currency.format(summary.totalMissingValue)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
@@ -113,11 +102,9 @@ fun SetCompletionTriggerStrip(
 @Composable
 fun SetCompletionBottomSheet(
     summary: SetCompletionSummary,
-    currency: CurrencyPreference,
     onModeChange: (SetCompletionMode) -> Unit,
     onSelectMissingSet: (String) -> Unit,
-    onDismiss: () -> Unit,
-    hidePrices: Boolean = false
+    onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -187,8 +174,6 @@ fun SetCompletionBottomSheet(
                 summary.entries.forEach { entry ->
                     SetCompletionRow(
                         entry = entry,
-                        currency = currency,
-                        hidePrices = hidePrices,
                         onClick = {
                             onSelectMissingSet(entry.setId)
                             onDismiss()
@@ -203,8 +188,6 @@ fun SetCompletionBottomSheet(
 @Composable
 private fun SetCompletionRow(
     entry: SetCompletionEntry,
-    currency: CurrencyPreference,
-    hidePrices: Boolean,
     onClick: () -> Unit
 ) {
     val posColor = MaterialTheme.regionChrome.positiveAccent
@@ -239,14 +222,6 @@ private fun SetCompletionRow(
                             if (entry.missingCount > 0) " • Manquantes : ${entry.missingCount}" else " • Complet !",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (entry.percent == 100) posColor else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (!hidePrices && entry.estimatedMissingValue > 0.0) {
-                    Text(
-                        text = "~${currency.format(entry.estimatedMissingValue)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }

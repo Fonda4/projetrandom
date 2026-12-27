@@ -181,7 +181,6 @@ internal fun SpecializedDeckCard(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val prefix = if (stats.hasConvertedPrices) "~" else ""
     val dominantDomains = remember(stats.analytics, stats.cards) {
         stats.analytics?.dominantDomains ?: DeckAnalyticsCalculator.computeDominantDomains(stats.cards)
     }
@@ -397,12 +396,6 @@ internal fun SpecializedDeckCard(
                     text = "${formatCardCount(stats.totalCardsCount)} • $ownedNeeded possédées ($pct%)",
                     style = MaterialTheme.typography.labelMedium
                 )
-                Text(
-                    text = "$prefix${stats.displayCurrency.format(stats.estimatedTotalValue)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = PositiveGreen
-                )
             }
 
             if (stats.totalCardsCount > 0) {
@@ -416,15 +409,6 @@ internal fun SpecializedDeckCard(
                         .padding(end = 8.dp)
                         .height(6.dp)
                         .clip(RoundedCornerShape(999.dp))
-                )
-            }
-
-            if (stats.missingEstimatedCost > 0.0) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Reste à acquérir : $prefix${stats.displayCurrency.format(stats.missingEstimatedCost)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
                 )
             }
 

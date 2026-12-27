@@ -546,12 +546,6 @@ class MainViewModel(
         }
     }
 
-    fun updateHideCollectionPrices(hide: Boolean) {
-        viewModelScope.launch {
-            repository.updateHideCollectionPrices(hide)
-        }
-    }
-
     fun toggleFavorite(cardId: String) {
         viewModelScope.launch {
             val isNowFav = repository.toggleFavorite(cardId)

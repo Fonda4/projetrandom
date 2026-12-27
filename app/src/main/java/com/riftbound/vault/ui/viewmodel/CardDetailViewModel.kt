@@ -79,6 +79,15 @@ class CardDetailViewModel(
         }
     }
 
+    fun updateJournalNote(note: String) {
+        viewModelScope.launch {
+            repository.upsertJournalNote(cardId, note)
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(if (note.isBlank()) "Note du journal supprimée." else "Note du journal enregistrée.")
+            )
+        }
+    }
+
     val specializedDecks: StateFlow<List<DeckMembershipForCard>> = cardDetail
         .map { it?.card?.baseCardName }
         .distinctUntilChanged()

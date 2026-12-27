@@ -54,7 +54,6 @@ fun DeckAnalyticsCard(
     analytics: DeckAnalytics,
     ownedCount: Int,
     totalCount: Int,
-    missingCostFormatted: String?,
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(true) }
@@ -135,14 +134,6 @@ fun DeckAnalyticsCard(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (missingCostFormatted != null) {
-                            Text(
-                                text = "Manquant : $missingCostFormatted",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(

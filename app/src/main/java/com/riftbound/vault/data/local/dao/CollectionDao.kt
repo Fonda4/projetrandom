@@ -115,6 +115,12 @@ interface CollectionDao {
     ) {
         val existing = getExactCopy(cardId, printing, condition, language)
         val newQty = (existing?.quantity ?: 0) + delta
+        val isNewCopy = existing == null || existing.quantity <= 0
+        val acquiredAt = if (isNewCopy) {
+            nowMs
+        } else {
+            existing.acquiredAt.takeIf { it > 0L } ?: nowMs
+        }
         if (newQty <= 0) {
             if (existing != null) {
                 deleteExactCopy(cardId, printing, condition, language)
@@ -129,7 +135,8 @@ interface CollectionDao {
                     quantity = newQty.coerceAtMost(99_999),
                     purchasePrice = purchasePrice ?: existing?.purchasePrice,
                     updatedAt = nowMs,
-                    purchaseCurrency = if (purchasePrice != null) purchaseCurrency else (existing?.purchaseCurrency ?: purchaseCurrency)
+                    purchaseCurrency = if (purchasePrice != null) purchaseCurrency else (existing?.purchaseCurrency ?: purchaseCurrency),
+                    acquiredAt = acquiredAt
                 )
             )
         }
@@ -146,6 +153,13 @@ interface CollectionDao {
         purchaseCurrency: String = "EUR",
         nowMs: Long = System.currentTimeMillis()
     ) {
+        val existing = getExactCopy(cardId, printing, condition, language)
+        val isNewCopy = existing == null || existing.quantity <= 0
+        val acquiredAt = if (isNewCopy) {
+            nowMs
+        } else {
+            existing.acquiredAt.takeIf { it > 0L } ?: nowMs
+        }
         if (quantity <= 0) {
             deleteExactCopy(cardId, printing, condition, language)
         } else {
@@ -158,7 +172,8 @@ interface CollectionDao {
                     quantity = quantity.coerceAtMost(99_999),
                     purchasePrice = purchasePrice,
                     updatedAt = nowMs,
-                    purchaseCurrency = purchaseCurrency
+                    purchaseCurrency = purchaseCurrency,
+                    acquiredAt = acquiredAt
                 )
             )
         }

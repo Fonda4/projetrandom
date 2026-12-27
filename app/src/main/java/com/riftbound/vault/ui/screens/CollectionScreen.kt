@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -60,23 +58,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.os.ConfigurationCompat
 import coil3.compose.AsyncImage
 import com.riftbound.vault.R
 import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardWithCollection
-import com.riftbound.vault.domain.model.CollectionAnalytics
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.ImageQualityTier
-import com.riftbound.vault.domain.model.PortfolioSnapshotPoint
-import com.riftbound.vault.domain.model.PriceMoverEntry
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
 import com.riftbound.vault.domain.model.SetCompletionMode
 import com.riftbound.vault.domain.model.SetCompletionSummary
 import com.riftbound.vault.ui.components.BinderFlipPager
 import com.riftbound.vault.ui.components.CardBrowserMode
-import com.riftbound.vault.ui.components.CollectionAnalyticsSection
 import com.riftbound.vault.ui.components.IllustratedEmptyOrSyncState
 import com.riftbound.vault.ui.components.RiftCardGridItem
 import com.riftbound.vault.ui.components.rememberCardImageRequest
@@ -86,22 +79,16 @@ import com.riftbound.vault.ui.components.SetCompletionTriggerStrip
 import com.riftbound.vault.ui.components.SyncStatusBanner
 import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.formatCardCount
-import com.riftbound.vault.ui.components.formatTimestamp
-import com.riftbound.vault.ui.components.friendlyBasisShortLabel
-import com.riftbound.vault.ui.theme.PositiveGreen
 import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import com.riftbound.vault.ui.viewmodel.SyncStatusState
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
-import java.util.Locale
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionScreen(
     summary: CollectionSummary,
-    eurPerUsdRate: Double,
     cards: List<CardWithCollection>,
     filter: CatalogFilterState,
     sets: List<RiftSet>,
@@ -117,10 +104,7 @@ fun CollectionScreen(
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
     cardTypes: List<String> = CardFilterEngine.CANONICAL_CARD_TYPES,
-    collectionAnalytics: CollectionAnalytics = CollectionAnalytics(emptyList(), emptyList(), emptyList()),
     setCompletionSummary: SetCompletionSummary? = null,
-    portfolioSnapshots: List<PortfolioSnapshotPoint> = emptyList(),
-    priceMovers: List<PriceMoverEntry> = emptyList(),
     isOnline: Boolean = true,
     selectedCardIds: Set<String> = emptySet(),
     onToggleSelectCard: (String) -> Unit = {},
@@ -128,7 +112,6 @@ fun CollectionScreen(
     onBulkAdjustSelected: (Int) -> Unit = {},
     onSetCompletionModeChange: (SetCompletionMode) -> Unit = {},
     onSelectMissingSet: (String) -> Unit = {},
-    hidePrices: Boolean = false,
     spotlightCard: RiftCard? = null,
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 104.dp
@@ -161,8 +144,6 @@ fun CollectionScreen(
                     )
                     BinderFlipPager(
                         cards = cards,
-                        showTotalOwnedPrice = true,
-                        hidePrices = hidePrices,
                         onCardClick = onCardClick,
                         onIncrementCard = onIncrementCard,
                         onDecrementCard = onDecrementCard,
@@ -196,13 +177,6 @@ fun CollectionScreen(
                                 summary = summary,
                                 cards = cards,
                                 spotlightCard = spotlightCard,
-                                hidePrices = hidePrices,
-                                analytics = collectionAnalytics,
-                                eurPerUsdRate = eurPerUsdRate,
-                                portfolioSnapshots = portfolioSnapshots,
-                                priceMovers = priceMovers,
-                                isRefreshing = syncState.isSyncingPrices,
-                                onRefreshPrices = onRefreshPrices,
                                 onCardClick = onCardClick,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
@@ -213,8 +187,6 @@ fun CollectionScreen(
                         item(key = "set_completion_strip", span = { GridItemSpan(maxLineSpan) }, contentType = "set_completion") {
                             SetCompletionTriggerStrip(
                                 summary = setCompletionSummary,
-                                currency = summary.displayCurrency,
-                                hidePrices = hidePrices,
                                 onOpenTracker = { showCompletionSheet = true }
                             )
                         }
@@ -337,8 +309,6 @@ fun CollectionScreen(
                             items(cards, key = { it.card.id }, contentType = { if (isCompact) "card_compact" else "card_grid_item" }) { item ->
                                 RiftCardGridItem(
                                     item = item,
-                                    showTotalOwnedPrice = true,
-                                    hidePrices = hidePrices,
                                     compact = isCompact,
                                     sharedShimmer = sharedShimmer,
                                     isSelectionMode = isSelectionMode,
@@ -378,7 +348,6 @@ fun CollectionScreen(
     if (showCompletionSheet && setCompletionSummary != null) {
         SetCompletionBottomSheet(
             summary = setCompletionSummary,
-            currency = summary.displayCurrency,
             onModeChange = onSetCompletionModeChange,
             onSelectMissingSet = onSelectMissingSet,
             onDismiss = { showCompletionSheet = false }
@@ -440,20 +409,9 @@ private fun CollectionHeroBanner(
     summary: CollectionSummary,
     cards: List<CardWithCollection>,
     spotlightCard: RiftCard?,
-    hidePrices: Boolean,
-    analytics: CollectionAnalytics,
-    eurPerUsdRate: Double,
-    portfolioSnapshots: List<PortfolioSnapshotPoint>,
-    priceMovers: List<PriceMoverEntry>,
-    isRefreshing: Boolean,
-    onRefreshPrices: () -> Unit,
     onCardClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val configuration = LocalConfiguration.current
-    val locale = remember(configuration) {
-        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
-    }
     val favoriteCards = remember(cards) {
         cards.filter { it.isFavorite }.sortedByDescending { it.favoritedAt ?: 0L }
     }
@@ -462,7 +420,7 @@ private fun CollectionHeroBanner(
         if (favoriteCards.isNotEmpty()) {
             favoriteCards[heroIndex.mod(favoriteCards.size)].card
         } else {
-            cards.maxByOrNull { it.catalogUnitPrice.unitPriceInDisplayCurrency ?: 0.0 }?.card ?: spotlightCard
+            cards.firstOrNull()?.card ?: spotlightCard
         }
     }
 
@@ -534,33 +492,19 @@ private fun CollectionHeroBanner(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (hidePrices) {
-                                "GALERIE DU COLLECTIONNEUR"
-                            } else {
-                                "VALEUR ESTIMÉE (${friendlyBasisShortLabel(summary.valuationBasis).uppercase()})"
-                            },
+                            text = "GALERIE DU COLLECTIONNEUR",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = heroAccent,
                             modifier = Modifier.semantics { heading() }
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        if (hidePrices) {
-                            Text(
-                                text = "${formatCardCount(summary.totalCopies)} • ${summary.uniqueCards} uniques",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = heroPrimaryText
-                            )
-                        } else {
-                            val prefix = if (summary.hasConvertedPrices) "~" else ""
-                            Text(
-                                text = "$prefix${summary.displayCurrency.format(summary.estimatedTotalValue)}",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = PositiveGreen
-                            )
-                        }
+                        Text(
+                            text = "${formatCardCount(summary.totalCopies)} • ${summary.uniqueCards} uniques",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = heroPrimaryText
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -590,15 +534,6 @@ private fun CollectionHeroBanner(
                                 }
                             }
                         }
-                        if (!hidePrices) {
-                            IconButton(onClick = onRefreshPrices, enabled = !isRefreshing) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Actualiser les prix",
-                                    tint = if (isRefreshing) heroSecondaryText.copy(alpha = 0.4f) else heroAccent
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -617,71 +552,6 @@ private fun CollectionHeroBanner(
                     )
                 }
 
-                if (!hidePrices) {
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "${formatCardCount(summary.totalCopies)} (${summary.uniqueCards} uniques)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = heroPrimaryText
-                            )
-                            if (summary.uniqueCards > 0) {
-                                val illiquidSuffix = if (summary.illiquidCardsCount > 0) {
-                                    " • ${summary.illiquidCardsCount} peu liquide(s)"
-                                } else {
-                                    ""
-                                }
-                                Text(
-                                    text = "${summary.pricedUniqueCards}/${summary.uniqueCards} cotées$illiquidSuffix",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = heroSecondaryText
-                                )
-                            }
-                        }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "MàJ prix : ${formatTimestamp(summary.lastPriceSyncAt, locale)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = heroSecondaryText
-                            )
-                            if (summary.totalInvestedValue > 0.0 && summary.trackedCopiesCount > 0) {
-                                val delta = summary.trackedProfitLoss
-                                val sign = if (delta >= 0) "+" else ""
-                                val convPrefix = if (summary.trackedHasConvertedPrices) "~" else ""
-                                val roiSuffix = summary.trackedRoiPercent?.let { " (${if (it >= 0) "+" else ""}${it.roundToInt()}%)" }.orEmpty()
-                                Text(
-                                    text = "P/L suivi (${summary.trackedCopiesCount}) : $convPrefix$sign${summary.displayCurrency.format(delta)}$roiSuffix",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (delta >= 0) PositiveGreen else Color(0xFFFF8A80)
-                                )
-                            }
-                        }
-                    }
-
-                    if (summary.hasConvertedPrices) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "~ Prix converti depuis USD (1 $ = ${String.format(locale, "%.4f", eurPerUsdRate)} €)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = heroSecondaryText
-                        )
-                    }
-
-                    CollectionAnalyticsSection(
-                        analytics = analytics,
-                        currency = summary.displayCurrency,
-                        eurPerUsdRate = eurPerUsdRate,
-                        portfolioSnapshots = portfolioSnapshots,
-                        priceMovers = priceMovers,
-                        onCardClick = onCardClick
-                    )
-                }
             }
         }
     }

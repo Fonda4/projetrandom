@@ -48,7 +48,6 @@ import com.riftbound.vault.domain.model.DeckZone
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.ui.components.CardArtworkImage
 import com.riftbound.vault.ui.components.formatCardCount
-import com.riftbound.vault.ui.components.formatValuation
 import com.riftbound.vault.ui.viewmodel.CatalogFilterState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -190,7 +189,7 @@ internal fun AddCardToDeckBottomSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${item.card.displayNumber} • ${formatValuation(item.catalogUnitPrice, item.displayCurrency)}" +
+                                    text = item.card.displayNumber +
                                         if (curQty > 0 && deckFormat == DeckFormat.CONSTRUCTED) " • x$curQty dans deck" else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

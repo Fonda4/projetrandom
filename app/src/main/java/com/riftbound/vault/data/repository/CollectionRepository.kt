@@ -3,6 +3,7 @@ package com.riftbound.vault.data.repository
 import com.riftbound.vault.data.local.UserPreferences
 import com.riftbound.vault.data.image.OfflineCardImageStore
 import com.riftbound.vault.data.local.UserPreferencesRepository
+import com.riftbound.vault.data.local.dao.CardJournalDao
 import com.riftbound.vault.data.local.dao.CatalogDao
 import com.riftbound.vault.data.local.dao.CollectionDao
 import com.riftbound.vault.data.local.dao.DeckDao
@@ -10,6 +11,7 @@ import com.riftbound.vault.data.local.dao.ExhibitionDao
 import com.riftbound.vault.data.local.dao.FavoriteDao
 import com.riftbound.vault.data.local.dao.PriceDao
 import com.riftbound.vault.data.local.dao.PriceHistoryDao
+import com.riftbound.vault.data.local.entity.CardJournalEntity
 import com.riftbound.vault.data.local.entity.DeckEntity
 import com.riftbound.vault.data.local.entity.FavoriteCardEntity
 import com.riftbound.vault.data.local.entity.OwnedCardEntity
@@ -114,6 +116,7 @@ class CollectionRepository(
     private val exhibitionDao: ExhibitionDao,
     private val priceHistoryDao: PriceHistoryDao? = null,
     private val favoriteDao: FavoriteDao? = null,
+    private val cardJournalDao: CardJournalDao? = null,
     private val offlineImageStore: OfflineCardImageStore? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -140,7 +143,8 @@ class CollectionRepository(
         json = json,
         transactionRunner = transactionRunner,
         favoriteDao = favoriteDao,
-        exhibitionDao = exhibitionDao
+        exhibitionDao = exhibitionDao,
+        cardJournalDao = cardJournalDao
     )
 
     private val historyRecorder = PriceHistoryRecorder(
@@ -163,22 +167,31 @@ class CollectionRepository(
             .flowOn(Dispatchers.Default)
             .shareIn(repoScope, SharingStarted.WhileSubscribed(), replay = 1)
 
+    private val favoritesAndJournalsFlow: Flow<Pair<List<FavoriteCardEntity>, List<CardJournalEntity>>> =
+        combine(
+            favoriteDao?.observeAllFavorites() ?: flowOf(emptyList<FavoriteCardEntity>()),
+            cardJournalDao?.observeAllJournals() ?: flowOf(emptyList<CardJournalEntity>())
+        ) { favorites, journals -> favorites to journals }
+
     private val sharedAllCardsFlow: SharedFlow<List<CardWithCollection>> =
         combine(
             sharedDomainCardsFlow,
             collectionDao.observeAllOwned(),
             priceDao.observeAllPrices(),
-            favoriteDao?.observeAllFavorites() ?: flowOf(emptyList()),
+            favoritesAndJournalsFlow,
             prefsRepo.preferences
-        ) { domainCards, owned, prices, favorites, prefs ->
+        ) { domainCards, owned, prices, favoriteJournal, prefs ->
+            val (favorites, journals) = favoriteJournal
             val ownedByCard = owned.groupBy { it.cardId }
             val pricesByCard = prices.groupBy { it.cardId }
             val favByCard = favorites.associateBy { it.cardId }
+            val journalsByCard = journals.associateBy { it.cardId }
 
             domainCards.map { card ->
                 val domainOwned = ownedByCard[card.id].orEmpty().map { it.toDomain() }
                 val domainPrices = pricesByCard[card.id].orEmpty().map { it.toDomain() }
                 val fav = favByCard[card.id]
+                val journal = journalsByCard[card.id]
                 CardWithCollection(
                     card = card,
                     ownedCopies = domainOwned,
@@ -187,12 +200,18 @@ class CollectionRepository(
                     eurPerUsdRate = prefs.eurPerUsdRate,
                     valuationBasis = prefs.valuationBasis,
                     isFavorite = fav != null,
-                    favoritedAt = fav?.favoritedAt
+                    favoritedAt = fav?.favoritedAt,
+                    journalNote = journal?.note,
+                    acquiredAt = firstAcquisition(domainOwned)
                 )
             }
         }
             .flowOn(Dispatchers.Default)
             .shareIn(repoScope, SharingStarted.WhileSubscribed(), replay = 1)
+
+    private fun firstAcquisition(owned: List<OwnedCopy>): Long? =
+        owned.filter { it.quantity > 0 && it.acquiredAt > 0L }
+            .minOfOrNull { it.acquiredAt }
 
     fun observeSets(): Flow<List<RiftSet>> =
         catalogDao.observeSets()
@@ -206,20 +225,25 @@ class CollectionRepository(
             catalogDao.observeCardById(cardId),
             collectionDao.observeOwnedForCard(cardId),
             priceDao.observePricesForCard(cardId),
-            favoriteDao?.observeAllFavorites() ?: flowOf(emptyList()),
+            favoritesAndJournalsFlow,
             prefsRepo.preferences
-        ) { cardEntity, ownedEntities, priceEntities, favorites, prefs ->
+        ) { cardEntity, ownedEntities, priceEntities, favoriteJournal, prefs ->
+            val (favorites, journals) = favoriteJournal
             cardEntity?.let { entity ->
                 val fav = favorites.firstOrNull { it.cardId == entity.id }
+                val journal = journals.firstOrNull { it.cardId == entity.id }
+                val domainOwned = ownedEntities.map { it.toDomain() }
                 CardWithCollection(
                     card = entity.toDomain(),
-                    ownedCopies = ownedEntities.map { it.toDomain() },
+                    ownedCopies = domainOwned,
                     prices = priceEntities.map { it.toDomain() },
                     displayCurrency = prefs.currency,
                     eurPerUsdRate = prefs.eurPerUsdRate,
                     valuationBasis = prefs.valuationBasis,
                     isFavorite = fav != null,
-                    favoritedAt = fav?.favoritedAt
+                    favoritedAt = fav?.favoritedAt,
+                    journalNote = journal?.note,
+                    acquiredAt = firstAcquisition(domainOwned)
                 )
             }
         }.flowOn(Dispatchers.Default)
@@ -244,6 +268,21 @@ class CollectionRepository(
                 }
             }
             .flowOn(Dispatchers.Default)
+
+    suspend fun upsertJournalNote(cardId: String, note: String) = withContext(Dispatchers.IO) {
+        val dao = cardJournalDao ?: return@withContext
+        if (note.isBlank()) {
+            dao.deleteJournal(cardId)
+        } else {
+            dao.upsertJournal(
+                CardJournalEntity(
+                    cardId = cardId,
+                    note = note,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
 
     suspend fun toggleFavorite(cardId: String): Boolean = withContext(Dispatchers.IO) {
         val dao = favoriteDao ?: return@withContext false
@@ -1023,10 +1062,6 @@ class CollectionRepository(
 
     suspend fun updateRegionTheme(theme: RegionTheme) {
         prefsRepo.setRegionTheme(theme)
-    }
-
-    suspend fun updateHideCollectionPrices(hide: Boolean) {
-        prefsRepo.setHideCollectionPrices(hide)
     }
 
     suspend fun updateImageCacheLimit(limit: ImageCacheSizeLimit) {

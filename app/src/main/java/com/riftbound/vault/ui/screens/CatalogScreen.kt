@@ -41,7 +41,6 @@ import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardPrinting
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.ChampionShowcaseItem
-import com.riftbound.vault.domain.model.CurrencyPreference
 import com.riftbound.vault.domain.model.RegionShowcaseItem
 import com.riftbound.vault.domain.model.RiftCard
 import com.riftbound.vault.domain.model.RiftSet
@@ -80,7 +79,6 @@ fun CatalogScreen(
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
     cardTypes: List<String> = CardFilterEngine.CANONICAL_CARD_TYPES,
-    displayCurrency: CurrencyPreference = CurrencyPreference.EUR,
     setCompletionSummary: SetCompletionSummary? = null,
     isOnline: Boolean = true,
     selectedCardIds: Set<String> = emptySet(),
@@ -133,7 +131,6 @@ fun CatalogScreen(
                     item(key = "set_completion_strip", span = { GridItemSpan(maxLineSpan) }, contentType = "set_completion") {
                         SetCompletionTriggerStrip(
                             summary = setCompletionSummary,
-                            currency = displayCurrency,
                             onOpenTracker = { showCompletionSheet = true }
                         )
                     }
@@ -231,7 +228,6 @@ fun CatalogScreen(
                     items(cards, key = { it.card.id }, contentType = { if (isCompact) "card_compact" else "card_grid_item" }) { item ->
                         RiftCardGridItem(
                             item = item,
-                            showTotalOwnedPrice = false,
                             compact = isCompact,
                             sharedShimmer = sharedShimmer,
                             isSelectionMode = isSelectionMode,
@@ -269,7 +265,6 @@ fun CatalogScreen(
     if (showCompletionSheet && setCompletionSummary != null) {
         SetCompletionBottomSheet(
             summary = setCompletionSummary,
-            currency = displayCurrency,
             onModeChange = onSetCompletionModeChange,
             onSelectMissingSet = onSelectMissingSet,
             onDismiss = { showCompletionSheet = false }

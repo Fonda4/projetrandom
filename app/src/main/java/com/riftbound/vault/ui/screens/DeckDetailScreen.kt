@@ -105,7 +105,6 @@ import com.riftbound.vault.ui.components.RiftCardGridItem
 import com.riftbound.vault.ui.components.SearchAndFilterHeader
 import com.riftbound.vault.ui.components.ViewModeAndDensityBar
 import com.riftbound.vault.ui.components.formatCardCount
-import com.riftbound.vault.ui.components.formatValuation
 import com.riftbound.vault.ui.components.rememberCardImageRequest
 import com.riftbound.vault.ui.theme.ArcaneDomainPalette
 import com.riftbound.vault.ui.theme.PositiveGreen
@@ -288,7 +287,6 @@ fun DeckDetailScreen(
         if (isCarouselMode && carouselCards.isNotEmpty()) {
             BinderFlipPager(
                 cards = carouselCards,
-                showTotalOwnedPrice = onlyOwnedInGeneral || !isGeneral,
                 onCardClick = onCardClick,
                 onIncrementCard = onIncrementOwned,
                 onDecrementCard = onDecrementOwned,
@@ -390,7 +388,6 @@ fun DeckDetailScreen(
                     ) { item ->
                         RiftCardGridItem(
                             item = item,
-                            showTotalOwnedPrice = onlyOwnedInGeneral,
                             compact = isCompact,
                             sharedShimmer = sharedShimmer,
                             onCardClick = { onCardClick(item.card.id) },
@@ -413,12 +410,6 @@ fun DeckDetailScreen(
             }
             val secondaryStyle = remember(deckAnalytics.dominantDomains) {
                 deckAnalytics.dominantDomains.getOrNull(1)?.let { ArcaneDomainPalette.forDomain(it) }
-            }
-            val prefix = if (deckStats.hasConvertedPrices) "~" else ""
-            val missingCostText = if (deckStats.missingEstimatedCost > 0.0) {
-                "$prefix${deckStats.displayCurrency.format(deckStats.missingEstimatedCost)}"
-            } else {
-                null
             }
             val missingUnitsCount = (deckStats.totalCardsCount - deckStats.ownedNeededUnits).coerceAtLeast(0)
             val variantCountByBaseName = remember(allCatalogCards) {
@@ -467,7 +458,6 @@ fun DeckDetailScreen(
                             analytics = deckAnalytics,
                             ownedCount = deckStats.ownedNeededUnits,
                             totalCount = deckStats.totalCardsCount,
-                            missingCostFormatted = missingCostText,
                             modifier = Modifier.widthIn(max = 720.dp)
                         )
                     }
@@ -688,12 +678,6 @@ fun DeckDetailScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = formatValuation(alt.catalogUnitPrice, alt.displayCurrency),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = PositiveGreen,
-                                    fontWeight = FontWeight.Bold
-                                )
                             }
                         }
                     }
@@ -734,7 +718,6 @@ private fun DeckHeaderCard(
     onExportMissingList: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val prefix = if (deckStats.hasConvertedPrices) "~" else ""
     val regionInfo = remember(deckStats.dominantRegion) {
         deckStats.dominantRegion?.let { RuneterraRegionCatalog.findByKey(it) }
     }
@@ -852,29 +835,18 @@ private fun DeckHeaderCard(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                Text(
-                    text = "$prefix${deckStats.displayCurrency.format(deckStats.estimatedTotalValue)}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = PositiveGreen
-                )
             }
 
             val missingUnitsCount = (deckStats.totalCardsCount - deckStats.ownedNeededUnits).coerceAtLeast(0)
-            if (!isGeneral && (missingUnitsCount > 0 || deckStats.missingEstimatedCost > 0.0)) {
+            if (!isGeneral && missingUnitsCount > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val missingSummary = if (deckStats.missingEstimatedCost > 0.0) {
-                        "Manquantes ($missingUnitsCount) : $prefix${deckStats.displayCurrency.format(deckStats.missingEstimatedCost)}"
-                    } else {
-                        "Manquantes : $missingUnitsCount carte(s) (prix non dispo)"
-                    }
                     Text(
-                        text = missingSummary,
+                        text = "Manquantes : $missingUnitsCount carte(s)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -922,7 +894,6 @@ private fun SpecializedDeckCardRow(
 ) {
     val item = entry.item
     val card = item.card
-    val priceLabel = formatValuation(item.catalogUnitPrice, item.displayCurrency)
     var showZoneMenu by remember { mutableStateOf(false) }
 
     Card(
@@ -956,7 +927,7 @@ private fun SpecializedDeckCardRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${card.displayNumber} • ${card.rarity} • $priceLabel",
+                        text = "${card.displayNumber} • ${card.rarity}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

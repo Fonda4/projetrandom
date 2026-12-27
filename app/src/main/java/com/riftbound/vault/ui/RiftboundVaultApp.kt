@@ -84,12 +84,14 @@ import com.riftbound.vault.ui.screens.DecksScreen
 import com.riftbound.vault.ui.screens.ExhibitionDetailScreen
 import com.riftbound.vault.ui.screens.ExhibitionEditorScreen
 import com.riftbound.vault.ui.screens.ExhibitionsScreen
+import com.riftbound.vault.ui.screens.ScanCardScreen
 import com.riftbound.vault.ui.screens.SettingsScreen
 import com.riftbound.vault.ui.theme.regionChrome
 import com.riftbound.vault.ui.viewmodel.CardDetailViewModel
 import com.riftbound.vault.ui.viewmodel.DecksViewModel
 import com.riftbound.vault.ui.viewmodel.ExhibitionsViewModel
 import com.riftbound.vault.ui.viewmodel.MainViewModel
+import com.riftbound.vault.ui.viewmodel.ScanCardViewModel
 import com.riftbound.vault.ui.viewmodel.UiSnackbarEvent
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -360,6 +362,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         onRefreshPrices = { mainViewModel.syncPricesNow(force = true) },
                                         onGoToCatalog = { navigateToTab(CatalogRoute) },
                                         onDismissBanner = mainViewModel::clearBanner,
+                                        onScanCard = { navController.navigate(ScanCardRoute) },
                                         topContentPadding = topPad,
                                         bottomContentPadding = bottomPad
                                     )
@@ -549,6 +552,7 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         onDecrementCard = { card -> mainViewModel.adjustCardQuantity(card, -1) },
                                         onRetrySync = mainViewModel::syncCatalogNow,
                                         onDismissBanner = mainViewModel::clearBanner,
+                                        onScanCard = { navController.navigate(ScanCardRoute) },
                                         topContentPadding = topPad,
                                         bottomContentPadding = bottomPad
                                     )
@@ -640,6 +644,20 @@ fun RiftboundVaultApp(container: AppContainer) {
                                         snackbarHostState = snackbarHostState
                                     )
                                 }
+                            }
+
+                            composable<ScanCardRoute> {
+                                val scanViewModel: ScanCardViewModel = viewModel(
+                                    factory = ScanCardViewModel.Factory(
+                                        repository = container.collectionRepository,
+                                        recognizer = container.cardScanImageProcessor
+                                    )
+                                )
+                                ScanCardScreen(
+                                    viewModel = scanViewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onCardSelected = { cardId -> navController.navigate(CardDetailRoute(cardId)) }
+                                )
                             }
 
                             composable<CardDetailRoute> { backStackEntry ->

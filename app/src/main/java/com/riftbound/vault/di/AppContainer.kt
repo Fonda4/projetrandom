@@ -8,6 +8,7 @@ import com.riftbound.vault.data.image.CardImagePrefetcher
 import com.riftbound.vault.data.image.OfflineCardImageStore
 import com.riftbound.vault.data.local.RiftboundDatabase
 import com.riftbound.vault.data.local.UserPreferencesRepository
+import com.riftbound.vault.data.scan.CardScanImageProcessor
 import com.riftbound.vault.data.remote.ExchangeRateDataSource
 import com.riftbound.vault.data.remote.HttpClientHelper
 import com.riftbound.vault.data.remote.HybridCatalogDataSource
@@ -55,6 +56,10 @@ class AppContainer(context: Context) {
             okHttpClient = httpClientHelper.client,
             offlineStore = offlineCardImageStore
         )
+    }
+
+    val cardScanImageProcessor: CardScanImageProcessor by lazy {
+        CardScanImageProcessor(appContext)
     }
 
     val preferencesRepository: UserPreferencesRepository by lazy {

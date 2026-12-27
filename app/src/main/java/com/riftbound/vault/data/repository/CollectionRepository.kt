@@ -29,6 +29,8 @@ import com.riftbound.vault.domain.model.CardCondition
 import com.riftbound.vault.domain.model.CardFilterEngine
 import com.riftbound.vault.domain.model.CardLanguage
 import com.riftbound.vault.domain.model.CardPrinting
+import com.riftbound.vault.domain.model.CardScanMatchResult
+import com.riftbound.vault.domain.model.CardScanMatcher
 import com.riftbound.vault.domain.model.CardWithCollection
 import com.riftbound.vault.domain.model.CollectionSummary
 import com.riftbound.vault.domain.model.CurrencyPreference
@@ -212,6 +214,11 @@ class CollectionRepository(
     private fun firstAcquisition(owned: List<OwnedCopy>): Long? =
         owned.filter { it.quantity > 0 && it.acquiredAt > 0L }
             .minOfOrNull { it.acquiredAt }
+
+    suspend fun matchScannedCard(rawText: String): CardScanMatchResult = withContext(Dispatchers.IO) {
+        val cards = catalogDao.getAllCards().map { it.toDomain() }
+        CardScanMatcher.match(rawText, cards)
+    }
 
     fun observeSets(): Flow<List<RiftSet>> =
         catalogDao.observeSets()

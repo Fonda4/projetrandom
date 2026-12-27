@@ -92,7 +92,8 @@ fun CatalogScreen(
     championShowcases: List<ChampionShowcaseItem> = emptyList(),
     spotlightCard: RiftCard? = null,
     topContentPadding: Dp = 0.dp,
-    bottomContentPadding: Dp = 104.dp
+    bottomContentPadding: Dp = 104.dp,
+    onScanCard: () -> Unit = {}
 ) {
     val hasActiveFilters = remember(filter) {
         filter.searchQuery.isNotEmpty() || CardFilterEngine.activeFilterCount(filter) > 0
@@ -145,7 +146,8 @@ fun CatalogScreen(
                         cardTypes = cardTypes,
                         showOwnershipFilter = true,
                         resultCount = cards.size,
-                        onFilterChange = onFilterChange
+                        onFilterChange = onFilterChange,
+                        onScanCard = onScanCard
                     )
                 }
 

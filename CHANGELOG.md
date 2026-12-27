@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Scan de carte par photo ou galerie avec OCR ML Kit local et ouverture de la Fiche carte correspondante
 - Système de 10 agents d'audit spécialisés (`.vibe/agents/`)
 - Tokens d'accessibilité WCAG AA (`AccessibilityTokens.kt`)
 - Cache HTTP OkHttp avec retry exponentiel

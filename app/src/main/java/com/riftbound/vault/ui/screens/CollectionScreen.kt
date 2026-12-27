@@ -114,7 +114,8 @@ fun CollectionScreen(
     onSelectMissingSet: (String) -> Unit = {},
     spotlightCard: RiftCard? = null,
     topContentPadding: Dp = 0.dp,
-    bottomContentPadding: Dp = 104.dp
+    bottomContentPadding: Dp = 104.dp,
+    onScanCard: () -> Unit = {}
 ) {
     val hasActiveFilters = remember(filter) {
         filter.searchQuery.isNotEmpty() || CardFilterEngine.activeFilterCount(filter) > 0
@@ -268,7 +269,8 @@ fun CollectionScreen(
                                 cardTypes = cardTypes,
                                 showOwnershipFilter = false,
                                 resultCount = cards.size,
-                                onFilterChange = onFilterChange
+                                onFilterChange = onFilterChange,
+                                onScanCard = onScanCard
                             )
                         }
 
